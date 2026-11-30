@@ -1,6 +1,7 @@
 #include "editMaker.hpp"
 
 #include "../../../util/stringFromChar.hpp"
+#include "../../../util/textEncoding.hpp"
 
 HWND editMaker(HWND form, int vertOffset, int editId, bool visible) {
   DWORD visibleStyle = visible ? WS_VISIBLE : 0;
@@ -9,7 +10,7 @@ HWND editMaker(HWND form, int vertOffset, int editId, bool visible) {
   return CreateWindow("EDIT",
                       "",
                       visibleStyle | WS_CHILD | WS_BORDER | WS_TABSTOP |
-                          WS_VSCROLL | ES_MULTILINE,
+                          ES_AUTOHSCROLL,
                       165,
                       vertOffset,
                       425,
@@ -27,6 +28,8 @@ std::string getEditText(HWND edit) {
 }
 
 void setEditText(HWND edit, std::string text) {
+  // Win32 "A" controls use the ANSI code page; the driver uses UTF-8.
+  text = utf8ToAnsi(text);
   char currentText[1024];
   GetWindowText(edit, currentText, sizeof(currentText));
   if (text != currentText) {

@@ -2,6 +2,7 @@
 #include <sql.h>
 #include <string.h>
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../trinoAPIWrapper/trinoQuery.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
@@ -24,24 +25,22 @@ SQLRETURN SQL_API SQLExecDirect(SQLHSTMT StatementHandle,
     Statement* statement  = (Statement*)StatementHandle;
     std::string queryText = stringFromChar(StatementText, TextLength);
     WriteLog(LL_DEBUG, "  Query: " + queryText);
-    TrinoQuery* trinoQuery = statement->trinoQuery;
-    WriteLog(LL_DEBUG, "  Setting Query");
+    // SQLExecDirect replaces any statement prepared earlier on this handle.
+    statement->hasPreparedText = false;
+    statement->executedEarly   = false;
+    TrinoQuery* trinoQuery     = statement->trinoQuery;
     trinoQuery->setQuery(queryText);
-    WriteLog(LL_DEBUG, "  POSTing Query");
     trinoQuery->post();
-    WriteLog(LL_DEBUG, "  Setting to executed");
     statement->executed = true;
-    return SQL_SUCCESS;
+    // Report a failing query (syntax error, missing table, no permission)
+    // here, as applications expect, instead of as an empty result.
+    return waitForResultColumns(statement, SQL_SUCCESS);
   } catch (const std::exception& ex) {
     WriteLog(LL_ERROR,
              "  ERROR: Exception thrown during SQLExecDirect: " +
                  std::string(ex.what()));
-    // Set the diagnostic record on the statement handle
-    // to make it possible to tell what happened here.
-    ErrorInfo errorInfo("Exception thrown during SQLExecDirect: " +
-                            std::string(ex.what()),
-                        "HY000");
-    statementPtr->setError(errorInfo);
+    statementPtr->setError(ErrorInfo("SQLExecDirect: " + std::string(ex.what()),
+                                     sqlStateForException(ex)));
     return SQL_ERROR;
   }
 }

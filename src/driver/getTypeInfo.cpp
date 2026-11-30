@@ -4,6 +4,7 @@
 
 #include <map>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 #include "../util/writeLog.hpp"
 #include "handles/statementHandle.hpp"
@@ -132,89 +133,113 @@ const json columnDescription = json::parse(R"???(
 
 // clang-format off
 //                                      TYPE NAME,     DATA_TYPE, COLUMN_SIZE, LITERAL_PREFIX, LITERAL_SUFFIX, CREATE_PARAMS,     NULLABLE, CASE_SENSITIVE,     SEARCHABLE, UNSIGNED_ATTRIBUTE, FIXED_PREC_SCALE, AUTO_UNIQUE_VALUE, LOCAL_TYPE_NAME, MINIMUM_SCALE, MAXIMUM_SCALE, SQL_DATA_TYPE, SQL_DATETIME_SUB, NUM_PREC_RADIX, INTERVAL_PRECISION)
-TypeInfo varcharTypeInfo   = TypeInfo(  "VARCHAR",   SQL_VARCHAR,  2147483647,             "",             "",      "length", SQL_NULLABLE,       SQL_TRUE, SQL_SEARCHABLE,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,       "VARCHAR", SQL_NULL_DATA, SQL_NULL_DATA,   SQL_VARCHAR,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo varbinaryTypeInfo = TypeInfo("VARBINARY", SQL_VARBINARY,  2147483647,            "x",             "",            "", SQL_NULLABLE,      SQL_FALSE,  SQL_PRED_NONE,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,     "VARBINARY", SQL_NULL_DATA, SQL_NULL_DATA, SQL_VARBINARY,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo bitTypeInfo       = TypeInfo(      "BIT",       SQL_BIT,           1,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,           "BIT",             0,             0,       SQL_BIT,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo tinyintTypeInfo   = TypeInfo(  "TINYINT",   SQL_TINYINT,           8,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,       "TINYINT",             0,             0,   SQL_TINYINT,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo smallintTypeInfo  = TypeInfo( "SMALLINT",  SQL_SMALLINT,          16,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,      "SMALLINT",             0,             0,  SQL_SMALLINT,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo integerTypeInfo   = TypeInfo(  "INTEGER",   SQL_INTEGER,          32,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,       "INTEGER",             0,             0,   SQL_INTEGER,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo bigintTypeInfo    = TypeInfo(   "BIGINT",    SQL_BIGINT,          64,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,        "BIGINT",             0,             0,    SQL_BIGINT,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo realTypeInfo      = TypeInfo(     "REAL",      SQL_REAL,          32,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "REAL",             0,             7,      SQL_REAL,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo doubleTypeInfo    = TypeInfo(   "DOUBLE",    SQL_DOUBLE,          64,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,        "DOUBLE",             0,            16,    SQL_DOUBLE,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
-TypeInfo guidTypeInfo      = TypeInfo(     "GUID",      SQL_GUID,          36,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "GUID", SQL_NULL_DATA, SQL_NULL_DATA,      SQL_GUID,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo dateTypeInfo      = TypeInfo(     "DATE",      SQL_DATE,          10,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "DATE", SQL_NULL_DATA, SQL_NULL_DATA,      SQL_DATE,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo timeTypeInfo      = TypeInfo(     "TIME",      SQL_TIME,          21,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "TIME", SQL_NULL_DATA, SQL_NULL_DATA,      SQL_TIME,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo timestampTypeInfo = TypeInfo("TIMESTAMP", SQL_TIMESTAMP,          23,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,     "TIMESTAMP", SQL_NULL_DATA, SQL_NULL_DATA, SQL_TIMESTAMP,     SQL_DATETIME,  SQL_NULL_DATA,      SQL_NULL_DATA);
-TypeInfo decimalTypeInfo   = TypeInfo(  "DECIMAL",   SQL_DECIMAL,          39,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,         SQL_TRUE,     SQL_NULL_DATA,       "DECIMAL",             0,            38,   SQL_DECIMAL,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+// The rows must be ordered by DATA_TYPE (ODBC requirement). ODBC 3 type
+// codes are used for dates and times (SQL_TYPE_DATE etc.), as expected by
+// ODBC 3 applications such as Tableau.
+TypeInfo bitTypeInfo       = TypeInfo(  "boolean",           SQL_BIT,           1,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,       "boolean", SQL_NULL_DATA, SQL_NULL_DATA,       SQL_BIT,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo tinyintTypeInfo   = TypeInfo(  "tinyint",       SQL_TINYINT,           3,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,       "tinyint",             0,             0,   SQL_TINYINT,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+TypeInfo bigintTypeInfo    = TypeInfo(   "bigint",        SQL_BIGINT,          19,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,        "bigint",             0,             0,    SQL_BIGINT,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+TypeInfo varbinaryTypeInfo = TypeInfo("varbinary",     SQL_VARBINARY,  2147483647,           "X'",            "'",            "", SQL_NULLABLE,      SQL_FALSE,  SQL_PRED_NONE,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,     "varbinary", SQL_NULL_DATA, SQL_NULL_DATA, SQL_VARBINARY,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo charTypeInfo      = TypeInfo(     "char",          SQL_CHAR,       65536,            "'",            "'",      "length", SQL_NULLABLE,       SQL_TRUE, SQL_SEARCHABLE,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "char", SQL_NULL_DATA, SQL_NULL_DATA,      SQL_CHAR,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo decimalTypeInfo   = TypeInfo(  "decimal",       SQL_DECIMAL,          38,             "",             "","precision,scale", SQL_NULLABLE, SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,         SQL_TRUE,         SQL_FALSE,       "decimal",             0,            38,   SQL_DECIMAL,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+TypeInfo integerTypeInfo   = TypeInfo(  "integer",       SQL_INTEGER,          10,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,       "integer",             0,             0,   SQL_INTEGER,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+TypeInfo smallintTypeInfo  = TypeInfo( "smallint",      SQL_SMALLINT,           5,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,      "smallint",             0,             0,  SQL_SMALLINT,    SQL_NULL_DATA,             10,      SQL_NULL_DATA);
+TypeInfo realTypeInfo      = TypeInfo(     "real",          SQL_REAL,          24,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,          "real", SQL_NULL_DATA, SQL_NULL_DATA,      SQL_REAL,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
+TypeInfo doubleTypeInfo    = TypeInfo(   "double",        SQL_DOUBLE,          53,             "",             "",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,          SQL_FALSE,        SQL_FALSE,         SQL_FALSE,        "double", SQL_NULL_DATA, SQL_NULL_DATA,    SQL_DOUBLE,    SQL_NULL_DATA,              2,      SQL_NULL_DATA);
+TypeInfo varcharTypeInfo   = TypeInfo(  "varchar",       SQL_VARCHAR,  2147483647,            "'",            "'",      "length", SQL_NULLABLE,       SQL_TRUE, SQL_SEARCHABLE,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,       "varchar", SQL_NULL_DATA, SQL_NULL_DATA,   SQL_VARCHAR,    SQL_NULL_DATA,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo dateTypeInfo      = TypeInfo(     "date",     SQL_TYPE_DATE,          10,       "DATE '",            "'",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "date", SQL_NULL_DATA, SQL_NULL_DATA,  SQL_DATETIME,    SQL_CODE_DATE,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo timeTypeInfo      = TypeInfo(     "time",     SQL_TYPE_TIME,          12,       "TIME '",            "'",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,          "time",             0,             3,  SQL_DATETIME,    SQL_CODE_TIME,  SQL_NULL_DATA,      SQL_NULL_DATA);
+TypeInfo timestampTypeInfo = TypeInfo("timestamp",SQL_TYPE_TIMESTAMP,         23,  "TIMESTAMP '",            "'",            "", SQL_NULLABLE,      SQL_FALSE, SQL_PRED_BASIC,      SQL_NULL_DATA,        SQL_FALSE,     SQL_NULL_DATA,     "timestamp",             0,             3,  SQL_DATETIME, SQL_CODE_TIMESTAMP, SQL_NULL_DATA,      SQL_NULL_DATA);
 // clang-format on
 
+
+static SQLRETURN getTypeInfoImpl(Statement* statement, SQLSMALLINT DataType) {
+  // Ordered by DATA_TYPE.
+  std::vector<TypeInfo*> allTypes = {&bitTypeInfo,
+                                     &tinyintTypeInfo,
+                                     &bigintTypeInfo,
+                                     &varbinaryTypeInfo,
+                                     &charTypeInfo,
+                                     &decimalTypeInfo,
+                                     &integerTypeInfo,
+                                     &smallintTypeInfo,
+                                     &realTypeInfo,
+                                     &doubleTypeInfo,
+                                     &varcharTypeInfo,
+                                     &dateTypeInfo,
+                                     &timeTypeInfo,
+                                     &timestampTypeInfo};
+
+  // Map ODBC 2 codes and Unicode variants onto what Trino has.
+  SQLSMALLINT wanted = DataType;
+  switch (DataType) {
+    case SQL_DATE:
+      wanted = SQL_TYPE_DATE;
+      break;
+    case SQL_TIME:
+      wanted = SQL_TYPE_TIME;
+      break;
+    case SQL_TIMESTAMP:
+      wanted = SQL_TYPE_TIMESTAMP;
+      break;
+    case SQL_WVARCHAR:
+    case SQL_WLONGVARCHAR:
+    case SQL_LONGVARCHAR:
+      wanted = SQL_VARCHAR;
+      break;
+    case SQL_WCHAR:
+      wanted = SQL_CHAR;
+      break;
+    case SQL_NUMERIC:
+      wanted = SQL_DECIMAL;
+      break;
+    case SQL_FLOAT:
+      wanted = SQL_DOUBLE;
+      break;
+    case SQL_LONGVARBINARY:
+    case SQL_BINARY:
+      wanted = SQL_VARBINARY;
+      break;
+    default:
+      break;
+  }
+
+  json rows = json::array();
+  for (TypeInfo* typeInfo : allTypes) {
+    json row = typeInfo->toJson();
+    if (DataType == SQL_ALL_TYPES or row[1].get<int>() == wanted) {
+      rows.push_back(row);
+    }
+  }
+
+  json typeResponse    = columnDescription;
+  typeResponse["data"] = rows;
+  // Start from a clean result set, as for any other query.
+  statement->trinoQuery->reset();
+  statement->setFetchedPosition(-1);
+  statement->rowsReturned    = 0;
+  statement->hasPreparedText = false;
+  statement->trinoQuery->sideloadResponse(typeResponse);
+  statement->executed = true;
+  WriteLog(LL_TRACE,
+           "  SQLGetTypeInfo returning " + std::to_string(rows.size()) +
+               " rows for type id: " + std::to_string(DataType));
+  return SQL_SUCCESS;
+}
 
 SQLRETURN SQL_API SQLGetTypeInfo(SQLHSTMT StatementHandle,
                                  SQLSMALLINT DataType) {
   WriteLog(LL_TRACE, "Entering SQLGetTypeInfo");
-  Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
-  WriteLog(LL_TRACE,
-           "  Requesting type info for type code: " + std::to_string(DataType));
-
-  json typeResponse = columnDescription;
-  switch (DataType) {
-    case SQL_ALL_TYPES: {
-      // TODO: JSON TYPE
-      // TODO: INTERVAL TYPE
-      // TODO: ARRAY TYPE
-      // TODO: MAP TYPE
-      // TODO: TIME/TIMESTAMP WITH TIME ZONE?
-      typeResponse["data"] = json::array({
-          varcharTypeInfo.toJson(),
-          varbinaryTypeInfo.toJson(),
-          bitTypeInfo.toJson(),
-          tinyintTypeInfo.toJson(),
-          smallintTypeInfo.toJson(),
-          integerTypeInfo.toJson(),
-          bigintTypeInfo.toJson(),
-          realTypeInfo.toJson(),
-          doubleTypeInfo.toJson(),
-          guidTypeInfo.toJson(),
-          dateTypeInfo.toJson(),
-          timeTypeInfo.toJson(),
-          timestampTypeInfo.toJson(),
-          decimalTypeInfo.toJson(),
-      });
-      break;
-    }
-    case SQL_WVARCHAR: {
-      // TODO: Does WVARCHAR exist in Trino?
-      // Is WVARCHAR any different than varchar?
-      // I'm guessing Trino uses UTF-8, and not any wide varchars.
-      typeResponse["data"] = json::array({varcharTypeInfo.toJson()});
-      break;
-    }
-    case SQL_VARCHAR: {
-      typeResponse["data"] = json::array({varcharTypeInfo.toJson()});
-      break;
-    }
-    case SQL_VARBINARY: {
-      typeResponse["data"] = json::array({varbinaryTypeInfo.toJson()});
-      break;
-    }
-    case SQL_TIMESTAMP: {
-      typeResponse["data"] = json::array({timestampTypeInfo.toJson()});
-      break;
-    }
-    case SQL_TYPE_TIMESTAMP: {
-      typeResponse["data"] = json::array({timestampTypeInfo.toJson()});
-      break;
-    }
-    default: {
-      WriteLog(LL_ERROR,
-               "  ERROR: SQLGetTypeInfo returning failure for type id: " +
-                   std::to_string(DataType));
-      return SQL_ERROR;
-    }
+  if (!StatementHandle) {
+    return SQL_INVALID_HANDLE;
   }
-  statement->trinoQuery->sideloadResponse(typeResponse);
-  WriteLog(LL_TRACE,
-           "  SQLGetTypeInfo returning success for type id: " +
-               std::to_string(DataType));
-  return SQL_SUCCESS;
+  Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
+  try {
+    return getTypeInfoImpl(statement, DataType);
+  } catch (const std::exception& ex) {
+    WriteLog(LL_ERROR, "  ERROR in SQLGetTypeInfo: " + std::string(ex.what()));
+    statement->setError(
+        ErrorInfo(std::string("SQLGetTypeInfo: ") + ex.what(), "HY000"));
+    return SQL_ERROR;
+  }
 }

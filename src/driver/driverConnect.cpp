@@ -8,9 +8,21 @@
 #include "config/profileReader.hpp"
 #include "handles/connHandle.hpp"
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../util/delimKvpHelper.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
+
+// Return a copy of the KVPs that is safe to write to the log.
+static std::map<std::string, std::string>
+redactSecrets(std::map<std::string, std::string> kvps) {
+  for (const char* key : {"pwd", "password", "clientsecret", "clientSecret"}) {
+    if (kvps.count(key)) {
+      kvps[key] = "********";
+    }
+  }
+  return kvps;
+}
 
 SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
                                    SQLHWND Windowhandle,
@@ -33,11 +45,16 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
   WriteLog(LL_TRACE, "  Reading input connection string");
   std::string inputConnStr = stringFromChar(InConnectionChars, StringLength1);
 
-  WriteLog(LL_TRACE, "  Input connection string was: " + inputConnStr);
-
   WriteLog(LL_TRACE, "  Parsing input connection string");
   std::map<std::string, std::string> kvps =
       parseKVPsFromSemicolonDelimStr(inputConnStr);
+  // Password stored (encrypted) in the DSN, used when the connection string
+  // does not carry one. Kept out of the KVPs so it never reaches the log.
+  std::string dsnPassword;
+
+  // Do not log the raw connection string: it may contain a password.
+  WriteLog(LL_TRACE, "  Input connection string KVPs were:");
+  WriteLog(LL_TRACE, redactSecrets(kvps));
 
   if (kvps.count("dsn")) {
     WriteLog(LL_TRACE, "  An explicit DSN was provided to SQLDriverConnect");
@@ -45,6 +62,7 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
     // config we can from that DSN's profile
     std::string dsn            = kvps.at("dsn");
     DriverConfig defaultConfig = readDriverConfigFromProfile(dsn);
+    dsnPassword                = defaultConfig.getPassword();
     std::map<std::string, std::string> defaultKvps =
         driverConfigToKVPs(defaultConfig);
 
@@ -57,7 +75,7 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
       }
     }
     WriteLog(LL_TRACE, "The final connection config was as follows");
-    WriteLog(LL_TRACE, kvps);
+    WriteLog(LL_TRACE, redactSecrets(kvps));
   } else {
     WriteLog(LL_TRACE,
              "  An explicit DSN was not provided to SQLDriverConnect");
@@ -65,6 +83,9 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
 
   WriteLog(LL_TRACE, "  Constructing driver config");
   DriverConfig config = driverConfigFromKVPs(kvps);
+  if (config.getPassword().empty() and !dsnPassword.empty()) {
+    config.setPassword(dsnPassword);
+  }
 
   // It's kind of unfortunate that we can't set the log level of the driver
   // until we've read the DSN in some way.
@@ -107,7 +128,7 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
   } catch (std::exception& e) {
     WriteLog(LL_DEBUG,
              "  Error from SQLDriverConnect: " + std::string(e.what()));
-    ErrorInfo error = ErrorInfo(e.what(), "HY000");
+    ErrorInfo error = ErrorInfo(e.what(), sqlStateForException(e));
     connection->setError(error);
     return SQL_ERROR;
   }
