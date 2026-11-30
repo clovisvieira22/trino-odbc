@@ -210,14 +210,15 @@ static void testConnection(HWND hwnd, DriverConfig* formConfig) {
   WriteLog(LL_INFO, "  Test connection result: " + message);
 
   if (offerToSkipTlsCheck) {
+    // The technical (English) curl text is already in the log; keep the
+    // question short and in Portuguese.
     std::string question =
-        message +
-        "\n\nO certificado do servidor não foi aceito por este "
-        "computador. Isso é comum em servidores internos (certificado da "
-        "própria empresa, ou emitido para um nome e não para o IP).\n\n"
-        "Deseja desligar a verificação do certificado neste DSN e testar "
-        "de novo? A conexão continua criptografada, mas o driver deixa de "
-        "confirmar a identidade do servidor.";
+        "O servidor respondeu em HTTPS, mas o certificado dele não é "
+        "reconhecido por este computador (comum em servidores internos).\n\n"
+        "Clique em Sim para conectar mesmo assim. A conexão continua "
+        "criptografada; só deixa de conferir a identidade do servidor.\n\n"
+        "Clique em Não para cancelar (a TI pode instalar o certificado da "
+        "empresa no Windows).";
     int answer = showMessage(hwnd, question, title, MB_YESNO | MB_ICONWARNING);
     if (answer == IDYES) {
       formConfig->setSslVerify(false);
