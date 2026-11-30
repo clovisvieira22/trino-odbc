@@ -11,10 +11,15 @@ Connection::~Connection() {
 }
 
 void Connection::disconnect() {
-  this->connectionConfig->disconnect();
+  if (this->connectionConfig) {
+    this->connectionConfig->disconnect();
+  }
 }
 
 std::string Connection::getServerVersion() {
+  if (!this->connectionConfig) {
+    return "";
+  }
   return this->connectionConfig->getTrinoServerVersion();
 }
 
@@ -30,6 +35,12 @@ void Connection::configure(DriverConfig config) {
   // This instantiates a driver config object on the heap.
   // The destructor will clean it up if that's happened.
   checkInputs(config);
+  if (this->connectionConfig) {
+    delete this->connectionConfig;
+    this->connectionConfig = nullptr;
+  }
+  this->dsnName  = config.getDSN();
+  this->userName = config.getUser();
 
   this->connectionConfig = new ConnectionConfig(config.getHostname(),
                                                 config.getPortNum(),
@@ -42,7 +53,21 @@ void Connection::configure(DriverConfig config) {
                                                 config.getGrantType(),
                                                 config.getTokenEndpoint(),
                                                 config.getUser(),
-                                                config.getPassword());
+                                                config.getPassword(),
+                                                config.getSslVerify());
+  if (!this->currentCatalog.empty()) {
+    this->connectionConfig->setRequestHeader("X-Trino-Catalog",
+                                             this->currentCatalog);
+  }
+  try {
+    // Prove the server is reachable and accepts the credentials now, so
+    // the application gets a clear error at connect time.
+    this->connectionConfig->verifyConnection();
+  } catch (...) {
+    delete this->connectionConfig;
+    this->connectionConfig = nullptr;
+    throw;
+  }
 }
 
 void Connection::setError(ErrorInfo errorInfo) {
@@ -51,4 +76,19 @@ void Connection::setError(ErrorInfo errorInfo) {
 
 ErrorInfo Connection::getError() {
   return this->errorInfo;
+}
+
+void Connection::setCurrentCatalog(const std::string& catalog) {
+  this->currentCatalog = catalog;
+  if (this->connectionConfig) {
+    if (catalog.empty()) {
+      this->connectionConfig->clearRequestHeader("X-Trino-Catalog");
+    } else {
+      this->connectionConfig->setRequestHeader("X-Trino-Catalog", catalog);
+    }
+  }
+}
+
+std::string Connection::getCurrentCatalog() {
+  return this->currentCatalog;
 }

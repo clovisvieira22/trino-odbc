@@ -14,6 +14,10 @@ class ColumnToBufferStatus {
     ColumnToBufferStatus(bool isSuccess, bool isVariableLength);
 };
 
+// Text form of a JSON value in the application's ANSI code page. Strings
+// are converted from UTF-8, other values are rendered as JSON.
+std::string jsonValueToAnsiText(const json& value);
+
 ColumnToBufferStatus columnToBuffer(SQLSMALLINT cDataType,
                                     SQLSMALLINT odbcDataType,
                                     const json& rowData,

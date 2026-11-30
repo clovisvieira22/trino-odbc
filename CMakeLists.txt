@@ -65,6 +65,7 @@ add_library(TrinoODBC SHARED
             "src/util/randomStr.cpp"
             "src/util/rowToBuffer.cpp"
             "src/util/stringFromChar.cpp"
+            "src/util/textEncoding.cpp"
             "src/util/stringReplace.cpp"
             "src/util/stringSplitAndTrim.cpp"
             "src/util/stringTrim.cpp"

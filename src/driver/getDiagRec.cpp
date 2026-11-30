@@ -44,8 +44,8 @@ SQLRETURN SQL_API SQLGetDiagRec(SQLSMALLINT HandleType,
         writeNullTermStringToPtr<SQLINTEGER>(
             SqlStatePtr, errorInfo.sqlStateCode, nullptr);
 
-        writeNullTermStringToPtr(
-            MessageTextPtr, errorInfo.errorMessage, TextLengthPtr);
+        writeNullTermStringToBuffer(
+            MessageTextPtr, errorInfo.errorMessage, BufferLength, TextLengthPtr);
 
         if (NativeErrorPtr != nullptr) {
           *NativeErrorPtr =
@@ -141,6 +141,21 @@ SQLRETURN SQL_API SQLGetDiagRec(SQLSMALLINT HandleType,
 
         return SQL_SUCCESS;
       } else {
+        // Errors raised by the driver itself (network, TLS, credentials,
+        // truncation warnings) are stored on the statement handle.
+        ErrorInfo errorInfo = statement->getError();
+        if (RecNumber == 1 and errorInfo.errorOccurred()) {
+          writeNullTermStringToPtr<SQLINTEGER>(
+              SqlStatePtr, errorInfo.sqlStateCode, nullptr);
+          writeNullTermStringToBuffer(MessageTextPtr,
+                                      errorInfo.errorMessage,
+                                      BufferLength,
+                                      TextLengthPtr);
+          if (NativeErrorPtr != nullptr) {
+            *NativeErrorPtr = -1;
+          }
+          return SQL_SUCCESS;
+        }
         return SQL_NO_DATA;
       }
     }

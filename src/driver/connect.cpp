@@ -9,6 +9,7 @@
 
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 
 
 SQLRETURN SQL_API SQLConnect(SQLHDBC ConnectionHandle,
@@ -48,7 +49,7 @@ SQLRETURN SQL_API SQLConnect(SQLHDBC ConnectionHandle,
     connection->configure(config);
   } catch (std::exception& e) {
     WriteLog(LL_ERROR, "  Error from SQLConnect: " + std::string(e.what()));
-    connection->setError(ErrorInfo(e.what(), "HY000"));
+    connection->setError(ErrorInfo(e.what(), sqlStateForException(e)));
     return SQL_ERROR;
   }
   connection->connected = true;

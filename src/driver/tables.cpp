@@ -7,6 +7,7 @@
 #include "../util/stringFromChar.hpp"
 #include "../util/stringSplitAndTrim.hpp"
 #include "../util/writeLog.hpp"
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "handles/statementHandle.hpp"
 
 std::string ALL_CATALOGS_QUERY = R"SQL(
@@ -39,6 +40,27 @@ std::string ALL_TABLE_TYPES_QUERY = R"SQL(
   FROM system.jdbc.table_types
 )SQL";
 
+// Escape a value for use inside a single-quoted SQL literal.
+static std::string sqlLiteral(const std::string& value) {
+  std::string out;
+  out.reserve(value.size() + 2);
+  for (char c : value) {
+    out.push_back(c);
+    if (c == '\'') {
+      out.push_back('\'');
+    }
+  }
+  return out;
+}
+
+// Applications may send table types quoted, as in 'TABLE','VIEW'.
+static std::string stripQuotes(const std::string& value) {
+  if (value.size() >= 2 and value.front() == '\'' and value.back() == '\'') {
+    return value.substr(1, value.size() - 2);
+  }
+  return value;
+}
+
 std::string constructTableQuery(std::string catalog,
                                 std::string schema,
                                 std::string tableName,
@@ -57,22 +79,22 @@ std::string constructTableQuery(std::string catalog,
   // Profiling shows that using `=` is faster than using `like'
   // so we should use `=` if it's possible to do so.
   if (catalog.find('%') != std::string::npos) {
-    query += "AND table_cat LIKE '" + catalog + "'\n";
+    query += "AND table_cat LIKE '" + sqlLiteral(catalog) + "'\n";
   } else {
-    query += "AND table_cat = '" + catalog + "'\n";
+    query += "AND table_cat = '" + sqlLiteral(catalog) + "'\n";
   }
   if (schema.find('%') != std::string::npos) {
-    query += "AND table_schem LIKE '" + schema + "'\n";
+    query += "AND table_schem LIKE '" + sqlLiteral(schema) + "'\n";
   } else {
-    query += "AND table_schem = '" + schema + "'\n";
+    query += "AND table_schem = '" + sqlLiteral(schema) + "'\n";
   }
   if (tableName.find('%') != std::string::npos) {
-    query += "AND table_name LIKE '" + tableName + "'\n";
+    query += "AND table_name LIKE '" + sqlLiteral(tableName) + "'\n";
   } else {
-    query += "AND table_name = '" + tableName + "'\n";
+    query += "AND table_name = '" + sqlLiteral(tableName) + "'\n";
   }
   if (tableType.empty() or tableType == "%") {
-    query += "AND table_type LIKE '" + tableType + "'";
+    query += "AND table_type LIKE '" + sqlLiteral(tableType) + "'";
   } else {
     std::vector<std::string> tableTypesVec = stringSplitAndTrim(tableType, ',');
     if (!tableTypesVec.empty()) {
@@ -81,7 +103,7 @@ std::string constructTableQuery(std::string catalog,
       for (std::vector<std::string>::size_type i = 0; i < tableTypesVec.size();
            i++) {
         // Insert the name of the table type enclosed in single quotes.
-        query += "'" + tableTypesVec[i] + "'";
+        query += "'" + sqlLiteral(stripQuotes(tableTypesVec[i])) + "'";
         // Insert a comma if it's not the last member of the list.
         if (i < tableTypesVec.size() - 1) {
           query += " ,";
@@ -94,7 +116,7 @@ std::string constructTableQuery(std::string catalog,
   return query;
 }
 
-SQLRETURN SQL_API SQLTables(SQLHSTMT StatementHandle,
+static SQLRETURN tablesImpl(SQLHSTMT StatementHandle,
                             _In_reads_opt_(NameLength1)
                                 SQLCHAR* CatalogNameChars,
                             SQLSMALLINT NameLength1,
@@ -167,4 +189,38 @@ SQLRETURN SQL_API SQLTables(SQLHSTMT StatementHandle,
   }
 
   return SQL_SUCCESS;
+}
+
+SQLRETURN SQL_API SQLTables(SQLHSTMT StatementHandle,
+                            _In_reads_opt_(NameLength1)
+                                SQLCHAR* CatalogNameChars,
+                            SQLSMALLINT NameLength1,
+                            _In_reads_opt_(NameLength2)
+                                SQLCHAR* SchemaNameChars,
+                            SQLSMALLINT NameLength2,
+                            _In_reads_opt_(NameLength3) SQLCHAR* TableNameChars,
+                            SQLSMALLINT NameLength3,
+                            _In_reads_opt_(NameLength4) SQLCHAR* TableTypeChars,
+                            SQLSMALLINT NameLength4) {
+  if (!StatementHandle) {
+    return SQL_INVALID_HANDLE;
+  }
+  Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
+  try {
+    SQLRETURN ret = tablesImpl(StatementHandle,
+                               CatalogNameChars,
+                               NameLength1,
+                               SchemaNameChars,
+                               NameLength2,
+                               TableNameChars,
+                               NameLength3,
+                               TableTypeChars,
+                               NameLength4);
+    return waitForResultColumns(statement, ret);
+  } catch (const std::exception& ex) {
+    WriteLog(LL_ERROR, "  ERROR in SQLTables: " + std::string(ex.what()));
+    statement->setError(ErrorInfo(std::string("SQLTables: ") + ex.what(),
+                                  sqlStateForException(ex)));
+    return SQL_ERROR;
+  }
 }

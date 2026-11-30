@@ -18,6 +18,7 @@ class ConnectionConfig {
     std::string connectionName;
     std::string tokenEndpoint;
     std::string grantType;
+    bool sslVerify = true;
 
     ApiAuthMethod authMethod;
     std::unique_ptr<AuthConfig> authConfigPtr;
@@ -41,7 +42,8 @@ class ConnectionConfig {
                      std::string grantType,
                      std::string tokenEndpoint,
                      std::string user     = "",
-                     std::string password = "");
+                     std::string password = "",
+                     bool sslVerify       = true);
 
     ~ConnectionConfig();
     std::string const getHostname();
@@ -53,6 +55,12 @@ class ConnectionConfig {
     long getLastHTTPStatusCode();
     void disconnect();
     std::string getTrinoServerVersion();
+    // A readable explanation of a libcurl failure, with a hint on how to
+    // fix the common cases (certificate, unreachable host).
+    std::string describeCurlError(CURLcode code);
+    // Run a trivial query to prove the server is reachable and accepts
+    // the credentials. Throws TrinoConnectError on failure.
+    void verifyConnection();
     void registerDisconnectCallback(std::function<void(ConnectionConfig*)> f);
     void unregisterDisconnectCallback(std::function<void(ConnectionConfig*)> f);
     void setRequestHeader(std::string key, std::string value);

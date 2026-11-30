@@ -9,6 +9,8 @@
 #include "authProvider/deviceFlowAuthProvider.hpp"
 #include "authProvider/externalAuthProvider.hpp"
 #include "authProvider/noAuthProvider.hpp"
+#include "trinoExceptions.hpp"
+#include "trinoQuery.hpp"
 
 
 using json = nlohmann::json;
@@ -61,7 +63,8 @@ ConnectionConfig::ConnectionConfig(std::string hostname,
                                    std::string grantType,
                                    std::string tokenEndpoint,
                                    std::string user,
-                                   std::string password) {
+                                   std::string password,
+                                   bool sslVerify) {
 
   this->hostname       = hostname;
   this->port           = port;
@@ -69,6 +72,7 @@ ConnectionConfig::ConnectionConfig(std::string hostname,
   this->authMethod     = authMethod;
   this->tokenEndpoint  = tokenEndpoint;
   this->grantType      = grantType;
+  this->sslVerify      = sslVerify;
 
   this->curl = nullptr;
 
@@ -163,8 +167,21 @@ CURL* ConnectionConfig::getCurl() {
   */
   if (this->curl == nullptr) {
     this->curl = curl_easy_init();
-    // We always want to use SSL.
+    // Trust the certificates in the Windows certificate store, which is
+    // where a company's internal CA is normally deployed.
     curl_easy_setopt(this->curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+    if (!this->sslVerify) {
+      // Explicitly requested by the user (sslVerify=0): accept any
+      // certificate, e.g. a self-signed one or one issued for a host name
+      // while the DSN uses an IP address. Traffic is still encrypted.
+      WriteLog(LL_WARN,
+               "  WARNING: TLS certificate verification is disabled "
+               "(sslVerify=0)");
+      curl_easy_setopt(this->curl, CURLOPT_SSL_VERIFYPEER, 0L);
+      curl_easy_setopt(this->curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    }
+    // Fail fast when the server cannot be reached at all.
+    curl_easy_setopt(this->curl, CURLOPT_CONNECTTIMEOUT_MS, 15000L);
     // We want to save the response body in a string using a callback.
     curl_easy_setopt(this->curl, CURLOPT_WRITEFUNCTION, curlWriteCallback);
     curl_easy_setopt(this->curl, CURLOPT_WRITEDATA, &(this->responseData));
@@ -172,8 +189,9 @@ CURL* ConnectionConfig::getCurl() {
     curl_easy_setopt(this->curl, CURLOPT_HEADERFUNCTION, curlHeaderCallback);
     curl_easy_setopt(
         this->curl, CURLOPT_HEADERDATA, &(this->responseHeaderData));
-    // Set a timeout on all requests
-    curl_easy_setopt(this->curl, CURLOPT_TIMEOUT_MS, 10000);
+    // Upper bound for a single HTTP request. Trino answers each poll
+    // quickly, but a large result page on a slow link can take a while.
+    curl_easy_setopt(this->curl, CURLOPT_TIMEOUT_MS, 300000L);
     // Enable gzip and/or deflate on responses
     curl_easy_setopt(this->curl, CURLOPT_ACCEPT_ENCODING, "gzip, deflate");
     // Force HTTP/2 so response header names are always lowercase, which
@@ -194,8 +212,10 @@ curlSetup:
 
   // Let's say the standard state of curl is that the
   // handle is configured to run GET requests, no matter
-  // how it was used before.
-  curl_easy_setopt(this->curl, CURLOPT_HTTPGET, true);
+  // how it was used before. A DELETE sent by cancel/terminate must not
+  // leak into the next request either.
+  curl_easy_setopt(this->curl, CURLOPT_CUSTOMREQUEST, nullptr);
+  curl_easy_setopt(this->curl, CURLOPT_HTTPGET, 1L);
 
   // Set up any required headers if needed. We may need to handle
   // both auth headers and non-auth headers.
@@ -244,6 +264,41 @@ void ConnectionConfig::disconnect() {
   }
 }
 
+std::string ConnectionConfig::describeCurlError(CURLcode code) {
+  std::string url = this->hostname + ":" + std::to_string(this->port);
+  std::string message =
+      "Could not reach Trino at " + url + ": " + curl_easy_strerror(code);
+  switch (code) {
+    case CURLE_PEER_FAILED_VERIFICATION:
+    case CURLE_SSL_CACERT_BADFILE:
+    case CURLE_SSL_CERTPROBLEM:
+      message +=
+          ". The server's TLS certificate was not accepted. Either the "
+          "certificate is not issued for this host name/IP, or its issuing "
+          "CA is not in the Windows certificate store. Ask IT for the CA "
+          "certificate, or set sslVerify=0 on the DSN (the Test Connection "
+          "button offers this).";
+      break;
+    case CURLE_COULDNT_RESOLVE_HOST:
+      message += ". Check the server name.";
+      break;
+    case CURLE_COULDNT_CONNECT:
+    case CURLE_OPERATION_TIMEDOUT:
+      message +=
+          ". Check the server, the port, and that this computer can reach "
+          "the server (VPN, firewall).";
+      break;
+    case CURLE_SSL_CONNECT_ERROR:
+      message +=
+          ". TLS handshake failed. Check that the server uses https on this "
+          "port.";
+      break;
+    default:
+      break;
+  }
+  return message;
+}
+
 std::string ConnectionConfig::getTrinoServerVersion() {
   CURL* curl = this->getCurl();
 
@@ -260,8 +315,27 @@ std::string ConnectionConfig::getTrinoServerVersion() {
     return "";
   }
 
-  json jsonResponse = nlohmann::json::parse(this->responseData);
-  return jsonResponse["nodeVersion"]["version"].get<std::string>();
+  try {
+    json jsonResponse = nlohmann::json::parse(this->responseData);
+    return jsonResponse["nodeVersion"]["version"].get<std::string>();
+  } catch (const std::exception& ex) {
+    WriteLog(LL_ERROR,
+             "Failed to parse trino server version: " + std::string(ex.what()));
+    return "";
+  }
+}
+
+void ConnectionConfig::verifyConnection() {
+  // "SELECT 1" needs no catalog and reads nothing, but it does go through
+  // authentication, so a wrong password is reported at connect time
+  // instead of on the first catalog lookup.
+  TrinoQuery query(this);
+  query.setQuery("SELECT 1");
+  query.post();
+  query.poll(ToCompletion);
+  if (query.hasError()) {
+    throw TrinoConnectError("08001", query.getError().message);
+  }
 }
 
 void ConnectionConfig::registerDisconnectCallback(

@@ -11,6 +11,7 @@
 #include "../util/delimKvpHelper.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 
 // Return a copy of the KVPs that is safe to write to the log.
 static std::map<std::string, std::string>
@@ -127,7 +128,7 @@ SQLRETURN SQL_API SQLDriverConnect(SQLHDBC ConnectionHandle,
   } catch (std::exception& e) {
     WriteLog(LL_DEBUG,
              "  Error from SQLDriverConnect: " + std::string(e.what()));
-    ErrorInfo error = ErrorInfo(e.what(), "HY000");
+    ErrorInfo error = ErrorInfo(e.what(), sqlStateForException(e));
     connection->setError(error);
     return SQL_ERROR;
   }

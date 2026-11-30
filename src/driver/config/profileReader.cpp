@@ -43,6 +43,7 @@ DriverConfig readDriverConfigFromProfile(std::string dsn) {
   config.setClientId(readFromPrivateProfile(dsn, "clientId"));
   config.setOidcScope(readFromPrivateProfile(dsn, "oidcScope"));
   config.setUser(readFromPrivateProfile(dsn, "uid"));
+  config.setSslVerify(readFromPrivateProfile(dsn, "sslVerify"));
 
   std::string secretEncryptionLevel =
       readFromPrivateProfile(dsn, "secretEncryptionLevel");

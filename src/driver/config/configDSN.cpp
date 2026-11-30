@@ -80,7 +80,11 @@ BOOL APIENTRY ConfigDSN(HWND hwndParent,
     case ODBC_ADD_DSN: {
       WriteLog(LL_TRACE, "  Request to add a DSN");
       form.ShowDSNForm();
-      SQLWriteDSNToIni(form.getResult().getDSN().c_str(), lpszDriver);
+      // Only register the DSN when the user pressed Save.
+      if (form.getResult().getIsSaved() and
+          !form.getResult().getDSN().empty()) {
+        SQLWriteDSNToIni(form.getResult().getDSN().c_str(), lpszDriver);
+      }
       break;
     }
     case ODBC_CONFIG_DSN: {

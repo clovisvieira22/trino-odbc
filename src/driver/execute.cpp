@@ -2,6 +2,8 @@
 #include <sql.h>
 #include <sqlext.h>
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
+#include "../util/randomStr.hpp"
 #include "../util/stringReplace.hpp"
 #include "../util/writeLog.hpp"
 #include "handles/statementHandle.hpp"
@@ -104,52 +106,75 @@ std::string descriptorFieldToParameterText(const DescriptorField& field) {
   }
 }
 
+// PREPARE the statement on the server and EXECUTE it with the bound
+// parameter values. Only used when parameters are bound.
+static void executeWithParameters(Statement* statement) {
+  TrinoQuery* trinoQuery   = statement->trinoQuery;
+  std::string preparedName = getRandomText(12);
+  trinoQuery->setQuery(std::format("PREPARE \"{}\" FROM\n{}",
+                                   preparedName,
+                                   statement->preparedText));
+  trinoQuery->post();
+  trinoQuery->poll(UntilQueryPrepared);
+  if (trinoQuery->hasError()) {
+    return;
+  }
+
+  std::string query = std::format("EXECUTE \"{}\"\n", preparedName);
+  // Pass each bound parameter, add a USING statement to the first one,
+  // and a comma before all the others.
+  Descriptor* paramDescriptor = statement->getParamDescriptor();
+  query += "USING ";
+  for (int i = 1; i < paramDescriptor->getFieldCount(); i++) {
+    const DescriptorField& field = paramDescriptor->getFieldRef(i);
+    if (i > 1) {
+      query += ", ";
+    }
+    query += descriptorFieldToParameterText(field);
+  }
+  WriteLog(LL_DEBUG, "  Executed Prepared Query: " + query);
+  trinoQuery->setQuery(query);
+  trinoQuery->post();
+}
+
+static SQLRETURN executeImpl(Statement* statement) {
+  if (not statement->hasPreparedText) {
+    statement->setError(ErrorInfo("Function sequence error", "HY010"));
+    return SQL_ERROR;
+  }
+  bool hasParameters = statement->getParamDescriptor()->getFieldCount() > 1;
+
+  if (statement->executedEarly and not hasParameters and
+      statement->getFetchedPosition() < 0) {
+    // The query was already sent to Trino when the application asked for
+    // the result columns. Reuse it instead of running it twice.
+    WriteLog(LL_DEBUG, "  Reusing query started for metadata");
+  } else if (hasParameters) {
+    executeWithParameters(statement);
+  } else {
+    statement->trinoQuery->setQuery(statement->preparedText);
+    statement->trinoQuery->post();
+  }
+  statement->executedEarly = false;
+  statement->executed      = true;
+  return waitForResultColumns(statement, SQL_SUCCESS);
+}
+
 SQLRETURN SQL_API SQLExecute(SQLHSTMT StatementHandle) {
   WriteLog(LL_DEBUG, "Entering SQLExecute");
-
-  Statement* statementPtr = reinterpret_cast<Statement*>(StatementHandle);
-
+  if (!StatementHandle) {
+    return SQL_INVALID_HANDLE;
+  }
+  Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
   try {
-    Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
-    std::string lastPreparedStatementName =
-        statement->trinoQuery->getLastPreparedStatementName();
-    std::string query =
-        std::format("EXECUTE \"{}\"\n", lastPreparedStatementName);
-
-    // Pass each bound parameter if required, add a USING statement to
-    // the first one, and a comma before all the others.
-    Descriptor* paramDescriptor = statement->getParamDescriptor();
-    if (paramDescriptor->getFieldCount() > 1) {
-      query += "USING ";
-      for (int i = 1; i < paramDescriptor->getFieldCount(); i++) {
-        const DescriptorField& field = paramDescriptor->getFieldRef(i);
-        if (i > 1) {
-          query += ", ";
-        }
-        query += descriptorFieldToParameterText(field);
-      }
-    }
-    WriteLog(LL_DEBUG, "  Executed Prepared Query: " + query);
-    TrinoQuery* trinoQuery = statement->trinoQuery;
-    WriteLog(LL_DEBUG, "  Setting Prepared Query");
-    trinoQuery->setQuery(query);
-    WriteLog(LL_DEBUG, "  POSTing Prepared Query");
-    trinoQuery->post();
-    WriteLog(LL_DEBUG, "  Setting prepared query to executed");
-    statement->executed = true;
-    return SQL_SUCCESS;
+    return executeImpl(statement);
   } catch (const std::exception& ex) {
     WriteLog(LL_ERROR,
              "  ERROR: Exception thrown during SQLExecute: " +
                  std::string(ex.what()));
-    // Set the diagnostic record on the statement handle
-    // to make it possible to tell what happened here.
-    ErrorInfo errorInfo("Exception thrown during SQLExecute: " +
-                            std::string(ex.what()),
-                        "HY000");
-    statementPtr->setError(errorInfo);
+    statement->setError(
+        ErrorInfo("SQLExecute: " + std::string(ex.what()),
+                  sqlStateForException(ex)));
     return SQL_ERROR;
   }
-  // We should never get here, but let's have this in place just in case.
-  return SQL_ERROR;
 }

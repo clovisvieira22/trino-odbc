@@ -2,7 +2,9 @@
 
 #include "../../trinoAPIWrapper/connectionConfig.hpp"
 #include "../../trinoAPIWrapper/trinoQuery.hpp"
+#include "../../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../../util/stringFromChar.hpp"
+#include "../../util/textEncoding.hpp"
 #include "../../util/writeLog.hpp"
 #include "win32controls/buttonMaker.hpp"
 #include "win32controls/comboboxMaker.hpp"
@@ -30,6 +32,7 @@ constexpr int ID_STATIC_OIDC_SCOPE    = 115;
 constexpr int ID_EDIT_USER            = 116;
 constexpr int ID_EDIT_PASSWORD        = 117;
 constexpr int ID_BUTTON_TEST          = 118;
+constexpr int ID_STATIC_SSL_NOTE      = 119;
 constexpr int BUF_LEN                 = 1024;
 
 // Vertical position of the button row.
@@ -81,7 +84,19 @@ static void readFormIntoConfig(HWND hwnd, DriverConfig* config) {
 
   config->setDSN(getEditText(GetDlgItem(hwnd, ID_EDIT_DSN)));
   config->setHostname(getEditText(GetDlgItem(hwnd, ID_EDIT_HOSTNAME)));
-  config->setPort(getEditText(GetDlgItem(hwnd, ID_EDIT_PORT)));
+  std::string port = getEditText(GetDlgItem(hwnd, ID_EDIT_PORT));
+  if (port.empty()) {
+    port = "8443";
+  }
+  try {
+    int portNumber = std::stoi(port);
+    if (portNumber <= 0 or portNumber > 65535) {
+      throw std::out_of_range("port");
+    }
+    config->setPort(static_cast<uint16_t>(portNumber));
+  } catch (const std::exception&) {
+    throw std::invalid_argument("Porta inválida: " + port);
+  }
 
   HWND logLevelItem = GetDlgItem(hwnd, ID_COMBO_LOGLEVEL);
   LRESULT logIndex  = SendMessage(logLevelItem, CB_GETCURSEL, 0, 0);
@@ -93,18 +108,50 @@ static void readFormIntoConfig(HWND hwnd, DriverConfig* config) {
   config->setPassword(getEditText(GetDlgItem(hwnd, ID_EDIT_PASSWORD)));
 }
 
+// Show a message box. Texts are written in UTF-8 in the source code and
+// must be converted to the ANSI code page for the "A" Win32 API.
+static int showMessage(HWND hwnd,
+                       const std::string& text,
+                       const std::string& title,
+                       UINT flags) {
+  return MessageBox(
+      hwnd, utf8ToAnsi(text).c_str(), utf8ToAnsi(title).c_str(), flags);
+}
+
+// Show or hide the note telling that certificate checks are off.
+static void updateSslNote(HWND hwnd, const DriverConfig& config) {
+  HWND note = GetDlgItem(hwnd, ID_STATIC_SSL_NOTE);
+  if (note) {
+    DriverConfig copy = config;
+    SetWindowText(note,
+                  copy.getSslVerify()
+                      ? ""
+                      : utf8ToAnsi("Atenção: o certificado TLS do servidor não "
+                                   "está sendo verificado neste DSN.")
+                            .c_str());
+  }
+}
+
 // Run "SELECT current_user" with the values in the form and report the
 // outcome in a message box. Nothing is written to the server.
-static void testConnection(HWND hwnd) {
-  DriverConfig config;
-  HCURSOR oldCursor = SetCursor(LoadCursor(NULL, IDC_WAIT));
+static void testConnection(HWND hwnd, DriverConfig* formConfig) {
+  const std::string title = "Trino ODBC - Testar conexão";
+  HCURSOR oldCursor       = SetCursor(LoadCursor(NULL, IDC_WAIT));
+
+  // Start from the form's current configuration, so settings that are not
+  // shown as fields (such as sslVerify) are kept.
+  DriverConfig config = *formConfig;
   std::string message;
-  UINT icon = MB_ICONERROR;
+  UINT icon                = MB_ICONERROR;
+  bool offerToSkipTlsCheck = false;
 
   try {
     readFormIntoConfig(hwnd, &config);
     if (config.getHostname().empty()) {
-      throw std::invalid_argument("Hostname is empty.");
+      throw std::invalid_argument("Informe o servidor.");
+    }
+    if (config.getUser().empty()) {
+      throw std::invalid_argument("Informe o usuário.");
     }
     ConnectionConfig connectionConfig(config.getHostname(),
                                       config.getPortNum(),
@@ -117,7 +164,8 @@ static void testConnection(HWND hwnd) {
                                       config.getGrantType(),
                                       config.getTokenEndpoint(),
                                       config.getUser(),
-                                      config.getPassword());
+                                      config.getPassword(),
+                                      config.getSslVerify());
     std::string currentUser;
     {
       TrinoQuery query(&connectionConfig);
@@ -137,19 +185,49 @@ static void testConnection(HWND hwnd) {
     std::string version = connectionConfig.getTrinoServerVersion();
     connectionConfig.disconnect();
 
-    message = "Connection succeeded.\n\nServer: " + config.getHostname() +
-              ":" + config.getPortStr() + "\nTrino version: " +
-              (version.empty() ? "(unknown)" : version) +
-              "\nConnected as: " +
-              (currentUser.empty() ? "(unknown)" : currentUser);
+    message = "Conexão bem-sucedida.\n\nServidor: " + config.getHostname() +
+              ":" + config.getPortStr() + "\nVersão do Trino: " +
+              (version.empty() ? "(desconhecida)" : version) +
+              "\nConectado como: " +
+              (currentUser.empty() ? "(desconhecido)" : currentUser);
+    if (!config.getSslVerify()) {
+      message += "\n\nAtenção: o certificado TLS não foi verificado.";
+    }
     icon = MB_ICONINFORMATION;
-  } catch (std::exception& e) {
-    message = std::string("Connection failed.\n\n") + e.what();
+  } catch (const TrinoConnectError& e) {
+    message = std::string("Falha na conexão.\n\n") + e.what();
+    if (e.sqlState == "28000") {
+      message = "Falha na conexão: usuário ou senha recusados pelo "
+                "servidor.\n\n" +
+                std::string(e.what());
+    }
+    offerToSkipTlsCheck = e.isCertificateError() and config.getSslVerify();
+  } catch (const std::exception& e) {
+    message = std::string("Falha na conexão.\n\n") + e.what();
   }
 
   SetCursor(oldCursor);
   WriteLog(LL_INFO, "  Test connection result: " + message);
-  MessageBox(hwnd, message.c_str(), "Trino ODBC - Test Connection", MB_OK | icon);
+
+  if (offerToSkipTlsCheck) {
+    std::string question =
+        message +
+        "\n\nO certificado do servidor não foi aceito por este "
+        "computador. Isso é comum em servidores internos (certificado da "
+        "própria empresa, ou emitido para um nome e não para o IP).\n\n"
+        "Deseja desligar a verificação do certificado neste DSN e testar "
+        "de novo? A conexão continua criptografada, mas o driver deixa de "
+        "confirmar a identidade do servidor.";
+    int answer =
+        showMessage(hwnd, question, title, MB_YESNO | MB_ICONWARNING);
+    if (answer == IDYES) {
+      formConfig->setSslVerify(false);
+      updateSslNote(hwnd, *formConfig);
+      testConnection(hwnd, formConfig);
+    }
+    return;
+  }
+  showMessage(hwnd, message, title, MB_OK | icon);
 }
 
 
@@ -176,11 +254,14 @@ LRESULT CALLBACK WINDOW_CB(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
           WriteLog(LL_TRACE, "  ID_BUTTON_SAVE executing");
           try {
             readFormIntoConfig(hwnd, driverConfigPtr);
+            if (driverConfigPtr->getDSN().empty()) {
+              throw std::invalid_argument("informe o nome do DSN.");
+            }
           } catch (std::exception& e) {
-            MessageBox(hwnd,
-                       (std::string("Invalid value: ") + e.what()).c_str(),
-                       "Trino ODBC",
-                       MB_OK | MB_ICONERROR);
+            showMessage(hwnd,
+                        std::string("Valor inválido: ") + e.what(),
+                        "Trino ODBC",
+                        MB_OK | MB_ICONERROR);
             break;
           }
           driverConfigPtr->setIsSaved(true);
@@ -190,7 +271,7 @@ LRESULT CALLBACK WINDOW_CB(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
         }
         case ID_BUTTON_TEST: {
           WriteLog(LL_TRACE, "  ID_BUTTON_TEST executing");
-          testConnection(hwnd);
+          testConnection(hwnd, driverConfigPtr);
           break;
         }
         case ID_BUTTON_CANCEL: {
@@ -236,12 +317,12 @@ void DSNForm::ShowDSNForm() {
   WriteLog(LL_TRACE, "  Creating window");
   HWND form    = CreateWindowEx(WS_EX_CLIENTEDGE,
                              className,
-                             "Enter DSN Information",
+                             "Trino ODBC - DSN",
                              WS_OVERLAPPED | WS_VISIBLE,
                              CW_USEDEFAULT,
                              CW_USEDEFAULT,
                              625,
-                             300,
+                             320,
                              this->parent,
                              NULL,
                              GetModuleHandle(NULL),
@@ -249,12 +330,12 @@ void DSNForm::ShowDSNForm() {
   bool visible = true;
 
   WriteLog(LL_TRACE, "  Creating Labels");
-  labelMaker(form, 10, NULL, "DSN Name:", visible);
-  labelMaker(form, 40, NULL, "Hostname:", visible);
-  labelMaker(form, 70, NULL, "Port:", visible);
-  labelMaker(form, 100, NULL, "User:", visible);
-  labelMaker(form, 130, NULL, "Password:", visible);
-  labelMaker(form, 160, NULL, "Log Level:", visible);
+  labelMaker(form, 10, NULL, utf8ToAnsi("Nome do DSN:"), visible);
+  labelMaker(form, 40, NULL, utf8ToAnsi("Servidor:"), visible);
+  labelMaker(form, 70, NULL, utf8ToAnsi("Porta:"), visible);
+  labelMaker(form, 100, NULL, utf8ToAnsi("Usuário:"), visible);
+  labelMaker(form, 130, NULL, utf8ToAnsi("Senha:"), visible);
+  labelMaker(form, 160, NULL, utf8ToAnsi("Log (diagnóstico):"), visible);
 
   WriteLog(LL_TRACE, "  Creating Text Entries");
   HWND hwndDsn      = editMaker(form, 10, ID_EDIT_DSN, visible);
@@ -288,10 +369,11 @@ void DSNForm::ShowDSNForm() {
   HWND hwndLogLevel =
       comboboxMaker(form, 160, ID_COMBO_LOGLEVEL, LOG_LEVEL_NAMES);
 
-  // A new DSN gets an https hostname hint, since passwords require TLS.
+  // The server can be typed as a bare name or IP: https:// is added
+  // automatically, since Trino only accepts passwords over TLS.
   std::string hostname = this->configResult.getHostname();
-  if (hostname.empty() or hostname == "localhost") {
-    hostname = "https://";
+  if (hostname == "https://localhost" or hostname == "localhost") {
+    hostname = "";
   }
 
   WriteLog(LL_TRACE, "  Pre-populating the text fields");
@@ -308,11 +390,31 @@ void DSNForm::ShowDSNForm() {
   setCombobox(hwndLogLevel, this->configResult.getLogLevelStr());
 
   WriteLog(LL_TRACE, "  Creating Buttons");
-  HWND hwndTest =
-      buttonMaker(form, 165, ID_BUTTON_TEST, "Test Connection", BUTTON_ROW_Y, 130);
-  HWND hwndSave   = buttonMaker(form, 310, ID_BUTTON_SAVE, "Save", BUTTON_ROW_Y);
+  HWND hwndTest = buttonMaker(form,
+                              165,
+                              ID_BUTTON_TEST,
+                              utf8ToAnsi("Testar conexão"),
+                              BUTTON_ROW_Y,
+                              130);
+  HWND hwndSave =
+      buttonMaker(form, 310, ID_BUTTON_SAVE, "Salvar", BUTTON_ROW_Y);
   HWND hwndCancel =
-      buttonMaker(form, 405, ID_BUTTON_CANCEL, "Cancel", BUTTON_ROW_Y);
+      buttonMaker(form, 405, ID_BUTTON_CANCEL, "Cancelar", BUTTON_ROW_Y);
+
+  // Note shown only when certificate verification is off for this DSN.
+  CreateWindow("STATIC",
+               "",
+               WS_VISIBLE | WS_CHILD,
+               10,
+               BUTTON_ROW_Y + 38,
+               590,
+               20,
+               form,
+               reinterpret_cast<HMENU>(
+                   static_cast<UINT_PTR>(ID_STATIC_SSL_NOTE)),
+               GetModuleHandle(NULL),
+               NULL);
+  updateSslNote(form, this->configResult);
 
   MSG msg = {};
   WriteLog(LL_TRACE, "  Polling...");

@@ -1,4 +1,6 @@
 #include "driverConfig.hpp"
+
+#include <cctype>
 #include "../../util/capitalize.hpp"
 #include "../../util/writeLog.hpp"
 
@@ -63,6 +65,7 @@ std::map<std::string, std::string> DRIVER_CONFIG_DEFAULT_VALUES = {
     std::make_pair("clientSecret", ""),
     std::make_pair("oidcScope", ""),
     std::make_pair("secretEncryptionLevel", "user"),
+    std::make_pair("sslVerify", "1"),
 };
 
 // User - sent as X-Trino-User. Also used as the Basic Auth user name.
@@ -103,7 +106,50 @@ std::string DriverConfig::getHostname() {
   return this->hostname;
 }
 void DriverConfig::setHostname(std::string hostname) {
-  this->hostname = hostname;
+  this->hostname = normalizeHostname(hostname);
+}
+
+std::string normalizeHostname(std::string hostname) {
+  // Trim surrounding whitespace.
+  size_t first = hostname.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) {
+    return "";
+  }
+  size_t last = hostname.find_last_not_of(" \t\r\n");
+  hostname    = hostname.substr(first, last - first + 1);
+  // A form pre-filled with only the scheme counts as empty.
+  if (hostname == "https://" or hostname == "http://") {
+    return "";
+  }
+  // Users type "10.52.253.4" or "trino.example.com". Passwords are only
+  // accepted by Trino over TLS, so https is the right default.
+  if (hostname.find("://") == std::string::npos) {
+    hostname = "https://" + hostname;
+  }
+  while (!hostname.empty() and hostname.back() == '/') {
+    hostname.pop_back();
+  }
+  return hostname;
+}
+
+// SSL verification
+bool DriverConfig::getSslVerify() {
+  return this->sslVerify;
+}
+std::string DriverConfig::getSslVerifyStr() {
+  return this->sslVerify ? "1" : "0";
+}
+void DriverConfig::setSslVerify(bool sslVerify) {
+  this->sslVerify = sslVerify;
+}
+void DriverConfig::setSslVerify(std::string sslVerify) {
+  std::string v;
+  for (char c : sslVerify) {
+    v.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  }
+  // Anything other than an explicit "off" keeps verification on.
+  this->sslVerify =
+      !(v == "0" or v == "false" or v == "no" or v == "off");
 }
 
 // Port - Accepts and returns both integers and strings.
@@ -220,6 +266,10 @@ DriverConfig driverConfigFromKVPs(std::map<std::string, std::string> kvps) {
   if (kvps.count("driver")) {
     config.setDriver(kvps.at("driver"));
   }
+  // SERVER is the common ODBC name for the host. HOSTNAME wins if both.
+  if (kvps.count("server")) {
+    config.setHostname(kvps.at("server"));
+  }
   if (kvps.count("hostname")) {
     config.setHostname(kvps.at("hostname"));
   }
@@ -264,17 +314,24 @@ DriverConfig driverConfigFromKVPs(std::map<std::string, std::string> kvps) {
   }
   // Standard ODBC keys are UID/PWD. "user"/"password" are accepted too.
   // UID/PWD take precedence when both forms are present.
-  if (kvps.count("user")) {
-    config.setUser(kvps.at("user"));
+  // Empty values are ignored: applications such as Tableau send "UID=;PWD="
+  // when their own user/password boxes are left blank, and that must not
+  // wipe out the values saved in the DSN.
+  for (const char* key : {"user", "uid"}) {
+    if (kvps.count(key) and !kvps.at(key).empty()) {
+      config.setUser(kvps.at(key));
+    }
   }
-  if (kvps.count("uid")) {
-    config.setUser(kvps.at("uid"));
+  for (const char* key : {"password", "pwd"}) {
+    if (kvps.count(key) and !kvps.at(key).empty()) {
+      config.setPassword(kvps.at(key));
+    }
   }
-  if (kvps.count("password")) {
-    config.setPassword(kvps.at("password"));
+  if (kvps.count("sslVerify")) {
+    config.setSslVerify(kvps.at("sslVerify"));
   }
-  if (kvps.count("pwd")) {
-    config.setPassword(kvps.at("pwd"));
+  if (kvps.count("sslverify")) {
+    config.setSslVerify(kvps.at("sslverify"));
   }
 
   return config;
@@ -317,6 +374,7 @@ std::map<std::string, std::string> driverConfigToKVPs(DriverConfig config) {
   if (!config.getUser().empty()) {
     kvps["uid"] = config.getUser();
   }
+  kvps["sslverify"] = config.getSslVerifyStr();
   // The password is intentionally never emitted here: these KVPs get
   // logged and may be persisted.
 

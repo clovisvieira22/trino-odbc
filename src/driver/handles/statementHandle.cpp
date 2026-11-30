@@ -16,54 +16,22 @@ void Statement::columnsChangedCallback(TrinoQuery* trinoQuery) {
   int i = 1;
   for (const ColumnDescription& colDescription :
        trinoQuery->getColumnDescriptions()) {
-    DescriptorField field           = rowDescriptor->getField(i);
-    const std::string& trinoRawType = colDescription.getRawType();
-    field.columnName                = colDescription.getName();
-    field.trinoRawTypeName          = trinoRawType;
-    // TODO: How do we find out what fields are actually nullable from Trino?
-    field.nullable = true;
-    if (colDescription.getRawType() == "decimal") {
-      // Decimal precision and scale are the values of the first and second
-      // type arguments. Decimal types use a numerical precision radix of 10,
-      // but that is set by the TRINO_RAW_TYPE_TO_NUM_PREC_RADIX lookup.
-      field.precision =
-          colDescription.getTypeArguments()[0]["value"].get<SQLCHAR>();
-      field.scale =
-          colDescription.getTypeArguments()[1]["value"].get<SQLCHAR>();
-    }
-    // Not all types have precision, but if they do, set it.
-    if (TRINO_RAW_TYPE_TO_PRECISION.contains(trinoRawType)) {
-      field.precision = TRINO_RAW_TYPE_TO_PRECISION.at(trinoRawType);
-    }
-    // Not all types have a numerical precision radix, but if they do, set it.
-    if (TRINO_RAW_TYPE_TO_NUM_PREC_RADIX.contains(trinoRawType)) {
-      field.numPrecRadix = TRINO_RAW_TYPE_TO_NUM_PREC_RADIX.at(trinoRawType);
-    }
-    try {
-      // This is always true for integral types! Trino doesn't support unsigned
-      // integral types. It internally converts unsigned types to the next
-      // larger signed integral type. uint64s are turned to decimals, which
-      // finishes the job.
-      field.isUnsigned = TRINO_RAW_TYPE_TO_UNSIGNED.at(trinoRawType);
-    } catch (const std::exception& ex) {
-      WriteLog(LL_ERROR,
-               "ERROR: Key " + trinoRawType +
-                   " not found in unsigned lookup: " + ex.what());
-    }
-    try {
-      field.odbcDataType = TRINO_RAW_TYPE_TO_ODBC_TYPE_CODE.at(trinoRawType);
-    } catch (const std::exception& ex) {
-      WriteLog(LL_ERROR,
-               "ERROR: Key " + trinoRawType +
-                   " not found in type code lookup: " + ex.what());
-    }
-    try {
-      field.octetLength = TRINO_RAW_TYPE_TO_ODBC_SIZE_BYTES.at(trinoRawType);
-    } catch (const std::exception& ex) {
-      WriteLog(LL_ERROR,
-               "ERROR: Key " + trinoRawType +
-                   " not found in type code lookup: " + ex.what());
-    }
+    DescriptorField field = rowDescriptor->getField(i);
+    OdbcTypeInfo typeInfo = describeTrinoType(colDescription.getRawType(),
+                                              colDescription.getTypeArguments());
+    field.columnName       = colDescription.getName();
+    field.trinoRawTypeName = colDescription.getRawType();
+    // Trino does not say whether a result column can be NULL, so assume
+    // it can.
+    field.nullable     = SQL_NULLABLE;
+    field.odbcDataType = typeInfo.sqlType;
+    field.isUnsigned   = typeInfo.isUnsigned;
+    field.numPrecRadix = typeInfo.numPrecRadix;
+    field.length       = static_cast<SQLINTEGER>(typeInfo.columnSize);
+    field.octetLength  = typeInfo.octetLength;
+    field.scale        = static_cast<SQLCHAR>(typeInfo.decimalDigits);
+    field.precision    = static_cast<SQLCHAR>(
+        typeInfo.columnSize > 255 ? 255 : typeInfo.columnSize);
     this->getRowDescriptor()->setField(i, field);
     i++;
   }
@@ -85,7 +53,14 @@ Statement::Statement(ConnectionConfig* connectionConfig) {
 
   // Register a callback to reset cursor position when a new query is posted.
   this->trinoQuery->registerPostCallback(
-      [this](TrinoQuery*) { this->fetchedPosition = -1; });
+      [this](TrinoQuery*) {
+        this->fetchedPosition = -1;
+        this->rowsReturned    = 0;
+        this->getDataColumn   = 0;
+        this->getDataOffset   = 0;
+        // A new query starts with a clean diagnostic area.
+        this->errorInfo = ErrorInfo();
+      });
 }
 
 Statement::~Statement() {
@@ -104,9 +79,33 @@ void Statement::reset() {
   this->executed              = false;
   this->fetchExecuteConfirmed = false;
   this->fetchedPosition       = -1;
+  this->executedEarly         = false;
+  this->rowsReturned          = 0;
+  this->getDataColumn         = 0;
+  this->getDataOffset         = 0;
+  // Closing the cursor stops the query on the server if it is still
+  // running (e.g. the application only read the first rows).
+  try {
+    this->trinoQuery->terminate();
+  } catch (const std::exception& ex) {
+    WriteLog(LL_WARN,
+             "  Could not terminate query on close: " + std::string(ex.what()));
+  }
   this->trinoQuery->reset();
-  this->impParamDesc->reset();
-  this->impRowDesc->reset();
+  // Per ODBC, SQL_CLOSE keeps column bindings and parameters. They are
+  // released by SQL_UNBIND and SQL_RESET_PARAMS.
+}
+
+void Statement::unbindColumns() {
+  Descriptor* rowDescriptor = this->getRowDescriptor();
+  for (SQLSMALLINT i = 0; i < rowDescriptor->getFieldCount(); i++) {
+    DescriptorField field       = rowDescriptor->getField(i);
+    field.bufferPtr             = nullptr;
+    field.bufferStrLenOrIndPtr  = nullptr;
+    field.bufferLength          = -1;
+    field.bufferCDataType       = SQL_UNKNOWN_TYPE;
+    rowDescriptor->setField(i, field);
+  }
 }
 
 /*
@@ -150,10 +149,10 @@ SQLLEN Statement::getFetchedPosition() {
 }
 
 void Statement::setFetchedPosition(SQLLEN pos) {
-  if (this->impRowDesc->Field_RowsProcessedPtr) {
-    *(this->impRowDesc->Field_RowsProcessedPtr) = pos;
-  }
+  // SQL_ATTR_ROWS_FETCHED_PTR is a row *count*, written by SQLFetch.
   this->fetchedPosition = pos;
+  this->getDataColumn   = 0;
+  this->getDataOffset   = 0;
 }
 
 void Statement::setError(ErrorInfo errorInfo) {
@@ -166,4 +165,30 @@ ErrorInfo Statement::getError() {
 
 void Statement::setQueryId(const std::string& id) {
   queryId = id;
+}
+
+SQLRETURN waitForResultColumns(Statement* statement, SQLRETURN ret) {
+  if (ret != SQL_SUCCESS and ret != SQL_SUCCESS_WITH_INFO) {
+    return ret;
+  }
+  if (not statement->trinoQuery->hasColumnData() and
+      not statement->trinoQuery->getIsCompleted()) {
+    statement->trinoQuery->poll(UntilColumnsLoaded);
+  }
+  if (statement->trinoQuery->hasError()) {
+    return SQL_ERROR;
+  }
+  return ret;
+}
+
+void ensurePreparedQueryStarted(Statement* statement) {
+  if (statement->hasPreparedText and not statement->executed and
+      not statement->executedEarly and
+      statement->getParamDescriptor()->getFieldCount() <= 1) {
+    WriteLog(LL_DEBUG, "  Starting prepared query to read its metadata");
+    statement->trinoQuery->setQuery(statement->preparedText);
+    statement->trinoQuery->post();
+    statement->executedEarly = true;
+    waitForResultColumns(statement, SQL_SUCCESS);
+  }
 }

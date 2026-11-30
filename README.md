@@ -77,21 +77,54 @@ External Authentication.
 ### Basic Auth (user name and password)
 
 This fork adds a "Basic Auth" method for Trino servers that use the PASSWORD
-authenticator (LDAP, password file). The credentials go in the connection
-string, using the standard ODBC keys, and are never stored in the DSN or the log:
+authenticator (LDAP, password file), using the standard ODBC keys:
 
 ```
-Driver={TrinoODBC};hostname=https://trino.example.com;port=8443;authmethod=Basic Auth;UID=myuser;PWD=mypassword
+Driver={TrinoODBC};server=trino.example.com;port=8443;authmethod=Basic Auth;UID=myuser;PWD=mypassword
 ```
 
-The hostname must start with `https://`: Trino refuses passwords over plain HTTP.
-`UID` alone also works with "No Auth", replacing the default `TestUser` user name.
+- `server` (or `hostname`) may be a bare host name or IP; `https://` is added
+  automatically, since Trino refuses passwords over plain HTTP.
+- Values may be wrapped in braces (`PWD={a;b}`) to contain `;` or `=`.
+- Empty `UID=`/`PWD=` values (sent by applications whose own user/password
+  boxes were left blank) do not override the values saved in the DSN.
+- `sslVerify=0` turns off TLS certificate verification for servers whose
+  certificate is not trusted by Windows or is issued for a name while the DSN
+  uses an IP address. Traffic stays encrypted. Prefer installing the company CA
+  in the Windows certificate store, which the driver trusts.
+- The credentials are checked when connecting (`SELECT 1`), so a wrong password
+  fails at connect time with SQLSTATE 28000, and an unreachable server or a
+  rejected certificate with 08001.
 
-The DSN configuration window is simplified to Hostname, Port, User, Password and
-Log Level, always using Basic Auth (the password is stored encrypted with DPAPI).
-Its **Test Connection** button runs `SELECT current_user` with the values in the
-form and shows the result. The other auth methods still work from a connection
-string.
+The DSN window (in Portuguese) only asks for DSN name, server, port, user,
+password and log level, always using Basic Auth. The password is stored
+encrypted with DPAPI. **Testar conexão** runs `SELECT current_user` with the
+values in the form; when the certificate is rejected it offers to turn off
+certificate verification for that DSN.
+
+### Tableau ("Other Databases (ODBC)")
+
+Changes made for Tableau's generic ODBC connector:
+
+- Text is converted between Trino's UTF-8 and the Windows ANSI code page, so
+  accented characters display correctly (the driver exports only the ANSI
+  functions, so the Driver Manager converts to and from the ANSI code page).
+- Block fetches (`SQL_ATTR_ROW_ARRAY_SIZE`, row status and rows fetched
+  pointers), long values read in pieces with `SQLGetData`, NULLs in bound
+  columns, `SQLCloseCursor`, `SQLFetchScroll(SQL_FETCH_NEXT)`, `SQL_UNBIND` and
+  `SQL_RESET_PARAMS`.
+- `SQLPrepare` no longer creates a server-side prepared statement unless
+  parameters are bound; result metadata requested before `SQLExecute` starts the
+  query, and `SQLExecute` reuses it.
+- Every Trino type maps to an ODBC type (json, array, map, row, uuid, varbinary,
+  interval, ... are returned as VARCHAR text). Unbounded varchar is reported with
+  length 65535.
+- Failed queries are reported by the execute call, not as empty results; network
+  errors and timeouts end in an error instead of retrying forever; no exception
+  can escape an ODBC entry point.
+- Many more `SQLGetInfo` values, statement and connection attributes.
+
+Read-only use only: nothing was done to support writes.
 
 ### Identifying Specific Limitations
 
