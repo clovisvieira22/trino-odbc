@@ -2,14 +2,14 @@
 
 #include <curl/curl.h>
 
-AuthError::AuthError(std::string& message) : std::runtime_error(message){};
+AuthError::AuthError(std::string& message) : std::runtime_error(message) {};
 
-AuthError::AuthError(const char* message) : std::runtime_error(message){};
+AuthError::AuthError(const char* message) : std::runtime_error(message) {};
 
 TrinoConnectError::TrinoConnectError(const std::string& sqlState,
                                      const std::string& message,
                                      int curlCode)
-    : std::runtime_error(message), sqlState(sqlState), curlCode(curlCode){};
+    : std::runtime_error(message), sqlState(sqlState), curlCode(curlCode) {};
 
 bool TrinoConnectError::isCertificateError() const {
   return curlCode == CURLE_PEER_FAILED_VERIFICATION or
