@@ -173,13 +173,15 @@ OdbcTypeInfo describeTrinoType(const std::string& rawType,
   } else if (rawType == "varchar") {
     long long length = firstLongArgument(
         typeArguments, 0, static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH));
-    if (length <= 0 or length > static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH)) {
+    if (length <= 0 or
+        length > static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH)) {
       length = static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH);
     }
     text(SQL_VARCHAR, static_cast<SQLULEN>(length));
   } else if (rawType == "char") {
     long long length = firstLongArgument(typeArguments, 0, 1);
-    if (length <= 0 or length > static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH)) {
+    if (length <= 0 or
+        length > static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH)) {
       length = static_cast<long long>(UNBOUNDED_VARCHAR_LENGTH);
     }
     text(SQL_CHAR, static_cast<SQLULEN>(length));

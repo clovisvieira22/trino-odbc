@@ -27,8 +27,8 @@ class Connection {
     std::string currentCatalog;
     void disconnect();
 
-    SQLINTEGER ATTR_AutoCommitMode = SQL_AUTOCOMMIT_ON;
-    SQLUINTEGER ATTR_LoginTimeout  = 0;
+    SQLINTEGER ATTR_AutoCommitMode     = SQL_AUTOCOMMIT_ON;
+    SQLUINTEGER ATTR_LoginTimeout      = 0;
     SQLUINTEGER ATTR_ConnectionTimeout = 0;
     SQLUINTEGER ATTR_AccessMode        = SQL_MODE_READ_WRITE;
     SQLUINTEGER ATTR_TxnIsolation      = SQL_TXN_READ_UNCOMMITTED;

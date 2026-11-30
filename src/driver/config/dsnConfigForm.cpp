@@ -1,8 +1,8 @@
 #include "dsnConfigForm.hpp"
 
 #include "../../trinoAPIWrapper/connectionConfig.hpp"
-#include "../../trinoAPIWrapper/trinoQuery.hpp"
 #include "../../trinoAPIWrapper/trinoExceptions.hpp"
+#include "../../trinoAPIWrapper/trinoQuery.hpp"
 #include "../../util/stringFromChar.hpp"
 #include "../../util/textEncoding.hpp"
 #include "../../util/writeLog.hpp"
@@ -218,8 +218,7 @@ static void testConnection(HWND hwnd, DriverConfig* formConfig) {
         "Deseja desligar a verificação do certificado neste DSN e testar "
         "de novo? A conexão continua criptografada, mas o driver deixa de "
         "confirmar a identidade do servidor.";
-    int answer =
-        showMessage(hwnd, question, title, MB_YESNO | MB_ICONWARNING);
+    int answer = showMessage(hwnd, question, title, MB_YESNO | MB_ICONWARNING);
     if (answer == IDYES) {
       formConfig->setSslVerify(false);
       updateSslNote(hwnd, *formConfig);
@@ -402,18 +401,18 @@ void DSNForm::ShowDSNForm() {
       buttonMaker(form, 405, ID_BUTTON_CANCEL, "Cancelar", BUTTON_ROW_Y);
 
   // Note shown only when certificate verification is off for this DSN.
-  CreateWindow("STATIC",
-               "",
-               WS_VISIBLE | WS_CHILD,
-               10,
-               BUTTON_ROW_Y + 38,
-               590,
-               20,
-               form,
-               reinterpret_cast<HMENU>(
-                   static_cast<UINT_PTR>(ID_STATIC_SSL_NOTE)),
-               GetModuleHandle(NULL),
-               NULL);
+  CreateWindow(
+      "STATIC",
+      "",
+      WS_VISIBLE | WS_CHILD,
+      10,
+      BUTTON_ROW_Y + 38,
+      590,
+      20,
+      form,
+      reinterpret_cast<HMENU>(static_cast<UINT_PTR>(ID_STATIC_SSL_NOTE)),
+      GetModuleHandle(NULL),
+      NULL);
   updateSslNote(form, this->configResult);
 
   MSG msg = {};

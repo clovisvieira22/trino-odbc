@@ -12,15 +12,10 @@ static bool isAscii(const std::string& text) {
 }
 
 #ifdef _WIN32
-static std::string convertCodePage(const std::string& text,
-                                   UINT fromCodePage,
-                                   UINT toCodePage) {
-  int wideLength = MultiByteToWideChar(fromCodePage,
-                                       0,
-                                       text.data(),
-                                       static_cast<int>(text.size()),
-                                       nullptr,
-                                       0);
+static std::string
+convertCodePage(const std::string& text, UINT fromCodePage, UINT toCodePage) {
+  int wideLength = MultiByteToWideChar(
+      fromCodePage, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
   if (wideLength <= 0) {
     return text;
   }

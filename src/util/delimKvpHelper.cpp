@@ -141,8 +141,8 @@ parseKVPsFromSemicolonDelimStr(const std::string& kvpStr) {
 
   while (i < n) {
     // Skip separators and leading whitespace.
-    while (i < n and (kvpStr[i] == ';' or kvpStr[i] == ' ' or
-                      kvpStr[i] == '\t')) {
+    while (i < n and
+           (kvpStr[i] == ';' or kvpStr[i] == ' ' or kvpStr[i] == '\t')) {
       i++;
     }
     if (i >= n) {

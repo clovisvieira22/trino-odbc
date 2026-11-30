@@ -75,9 +75,8 @@ static void locateBoundBuffers(Descriptor* rowDescriptor,
     // C types the element size is the size of the type (BufferLength may be
     // 0); for character data it is BufferLength.
     if (data) {
-      data += bindOffset +
-              rowInBlock * fixedCTypeSize(field.bufferCDataType,
-                                          field.bufferLength);
+      data += bindOffset + rowInBlock * fixedCTypeSize(field.bufferCDataType,
+                                                       field.bufferLength);
     }
     if (ind) {
       ind += bindOffset + rowInBlock * sizeof(SQLLEN);
@@ -215,7 +214,7 @@ static SQLRETURN fetchImpl(Statement* statement) {
     return SQL_ERROR;
   }
 
-  SQLULEN rowsFetched = 0;
+  SQLULEN rowsFetched  = 0;
   SQLRETURN lastResult = SQL_SUCCESS;
   for (SQLULEN k = 0; k < arraySize; k++) {
     if (statement->maxRows > 0 and

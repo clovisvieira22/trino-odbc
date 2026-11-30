@@ -33,10 +33,10 @@ SQLRETURN SQL_API SQLPrepare(SQLHSTMT StatementHandle,
     // prepared statement, bound parameters from a prior prepared statement
     // must not interfere.
     statementPtr->impParamDesc->reset();
-    statementPtr->preparedText      = stringFromChar(StatementText, TextLength);
-    statementPtr->hasPreparedText   = true;
-    statementPtr->executedEarly     = false;
-    statementPtr->executed          = false;
+    statementPtr->preparedText    = stringFromChar(StatementText, TextLength);
+    statementPtr->hasPreparedText = true;
+    statementPtr->executedEarly   = false;
+    statementPtr->executed        = false;
     statementPtr->setError(ErrorInfo());
     WriteLog(LL_DEBUG, "  Prepared Query: " + statementPtr->preparedText);
     return SQL_SUCCESS;

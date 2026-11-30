@@ -105,9 +105,9 @@ SQLRETURN SQL_API SQLSetStmtAttr(SQLHSTMT StatementHandle,
       }
       break;
     }
-    case SQL_ATTR_NOSCAN:      // 2
-    case SQL_ATTR_MAX_LENGTH:  // 3
-    case SQL_ATTR_METADATA_ID: // 10014
+    case SQL_ATTR_NOSCAN:            // 2
+    case SQL_ATTR_MAX_LENGTH:        // 3
+    case SQL_ATTR_METADATA_ID:       // 10014
     case SQL_ATTR_ENABLE_AUTO_IPD: { // 15
       // Accepted and ignored.
       break;
@@ -118,9 +118,9 @@ SQLRETURN SQL_API SQLSetStmtAttr(SQLHSTMT StatementHandle,
       }
       break;
     }
-    case SQL_ATTR_PARAM_BIND_TYPE:       // 18
-    case SQL_ATTR_PARAMS_PROCESSED_PTR:  // 21
-    case SQL_ATTR_PARAM_STATUS_PTR:      // 20
+    case SQL_ATTR_PARAM_BIND_TYPE:         // 18
+    case SQL_ATTR_PARAMS_PROCESSED_PTR:    // 21
+    case SQL_ATTR_PARAM_STATUS_PTR:        // 20
     case SQL_ATTR_PARAM_BIND_OFFSET_PTR: { // 17
       // Only single parameter sets are supported; these are ignored.
       break;

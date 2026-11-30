@@ -36,11 +36,13 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_DRIVER_NAME: { // 6
-      writeNullTermStringToBuffer(InfoValue, "TrinoODBC", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "TrinoODBC", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_DRIVER_VER: { // 7
-      writeNullTermStringToBuffer(InfoValue, "00.00.0001", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "00.00.0001", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_SERVER_NAME: { // 13
@@ -49,7 +51,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       // aliases, but for Trino this should suffice.
       const std::string serverName =
           connection->connectionConfig->getServerName();
-      writeNullTermStringToBuffer(InfoValue, serverName, BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, serverName, BufferLength, StringLengthPtr);
       break;
     }
     case SQL_SEARCH_PATTERN_ESCAPE: { // 14
@@ -62,7 +65,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     }
     case SQL_DBMS_NAME: { // 17
       // What's the name of this DBMS? Trino!
-      writeNullTermStringToBuffer(InfoValue, "Trino", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Trino", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_DBMS_VER: { // 18
@@ -72,13 +76,15 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       // put the actual version there.
       std::string rawServerVersion = connection->getServerVersion();
       std::string versionString    = "00.00.0001 " + rawServerVersion;
-      writeNullTermStringToBuffer(InfoValue, versionString, BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, versionString, BufferLength, StringLengthPtr);
       break;
     }
     case SQL_ACCESSIBLE_TABLES: { // 19
       // If a table is returned by SQLTables, is the user guaranteed
       // to have SELECT privileges on it? No
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CONCAT_NULL_BEHAVIOR: { // 22
@@ -106,7 +112,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     case SQL_IDENTIFIER_QUOTE_CHAR: { // 29
       // TODO: What is the actual behavior?
       // PyODBC wants to know this.
-      writeNullTermStringToBuffer(InfoValue, "\"", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "\"", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_MAX_SCHEMA_NAME_LEN: { // 32
@@ -127,19 +134,22 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     case SQL_OWNER_TERM: { // 39
       // What's the thing that owns tables called?
       // Trino calls that a "schema", (SQL-92 compliant).
-      writeNullTermStringToBuffer(InfoValue, "schema", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "schema", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_QUALIFIER_NAME_SEPARATOR: { // 41
       // What's the thing that separates catalogs, schemas, and tables called?
       // Trino uses ".", (SQL-92 compliant).
-      writeNullTermStringToBuffer(InfoValue, ".", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, ".", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CATALOG_TERM: { // 42
       // What does trino call the "catalog" part of catalog.schema.table?
       // Trino uses "catalog", (SQL-92 compliant).
-      writeNullTermStringToBuffer(InfoValue, "catalog", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "catalog", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CONVERT_FUNCTIONS: { // 48
@@ -521,7 +531,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     }
     case SQL_DRIVER_ODBC_VER: { // 77
       // We'll target the latest version of ODBC
-      writeNullTermStringToBuffer(InfoValue, "03.80", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "03.80", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_GETDATA_EXTENSIONS: { // 81
@@ -539,7 +550,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     }
     case SQL_COLUMN_ALIAS: { // 87
       // Does trino support column aliases? Yeah.
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_GROUP_BY: { // 88
@@ -558,7 +570,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     case SQL_ORDER_BY_COLUMNS_IN_SELECT: { // 90
       // Do columns in the order by clause need to be in the select list?
       // Nope
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_SCHEMA_USAGE: { // 91
@@ -585,7 +598,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       // What special characters are allowed to be included in identifiers names
       // in Trino? Using these characters will require double-quoting identifier
       // names, but they're still allowed.
-      writeNullTermStringToBuffer(InfoValue, "$-@", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "$-@", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_MAX_COLUMNS_IN_GROUP_BY: { // 97
@@ -629,7 +643,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     case SQL_NEED_LONG_DATA_LEN: { // 111
       // Does trino need to know how long the data values
       // being sent are _before_ they are sent? No.
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CATALOG_LOCATION: { // 114
@@ -757,12 +772,14 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
     case SQL_DESCRIBE_PARAMETER: { // 10002
       // Can parameters be described? Yes. Trino supports
       // the `DESCRIBE INPUT` statement.
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CATALOG_NAME: { // 10003
       // Does trino support catalogs? Yes.
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_MAX_IDENTIFIER_LEN: { // 10005
@@ -804,11 +821,11 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
           InfoValue, connection->dsnName, BufferLength, StringLengthPtr);
       break;
     }
-    case 8: { // SQL_FETCH_DIRECTION (ODBC 2)
+    case 8: {                                   // SQL_FETCH_DIRECTION (ODBC 2)
       *((SQLUINTEGER*)InfoValue) = 0x00000001L; // SQL_FD_FETCH_NEXT
       break;
     }
-    case 9: { // SQL_ODBC_API_CONFORMANCE (ODBC 2)
+    case 9: {                          // SQL_ODBC_API_CONFORMANCE (ODBC 2)
       *((SQLUSMALLINT*)InfoValue) = 1; // SQL_OAC_LEVEL1
       break;
     }
@@ -818,14 +835,15 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case 11: { // SQL_ROW_UPDATES
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
-    case 12: { // SQL_ODBC_SAG_CLI_CONFORMANCE (ODBC 2)
+    case 12: {                         // SQL_ODBC_SAG_CLI_CONFORMANCE (ODBC 2)
       *((SQLUSMALLINT*)InfoValue) = 0; // SQL_OSCC_NOT_COMPLIANT
       break;
     }
-    case 15: { // SQL_ODBC_SQL_CONFORMANCE (ODBC 2)
+    case 15: {                         // SQL_ODBC_SQL_CONFORMANCE (ODBC 2)
       *((SQLUSMALLINT*)InfoValue) = 1; // SQL_OSC_CORE
       break;
     }
@@ -835,12 +853,14 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_PROCEDURES: { // 21
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_DATA_SOURCE_READ_ONLY: { // 25
       // The driver is used read-only, but Trino itself is not read-only.
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_DEFAULT_TXN_ISOLATION: { // 26
@@ -848,7 +868,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_EXPRESSIONS_IN_ORDERBY: { // 27
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_IDENTIFIER_CASE: { // 28
@@ -869,15 +890,18 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_MULT_RESULT_SETS: { // 36
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_MULTIPLE_ACTIVE_TXN: { // 37
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_OUTER_JOINS: { // 38
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_PROCEDURE_TERM: { // 40
@@ -894,7 +918,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_TABLE_TERM: { // 45
-      writeNullTermStringToBuffer(InfoValue, "table", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "table", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_TXN_CAPABLE: { // 46
@@ -913,7 +938,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_INTEGRITY: { // 73
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CORRELATION_NAME: { // 74
@@ -971,41 +997,43 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       *((SQLUINTEGER*)InfoValue) = SQL_U_UNION | SQL_U_UNION_ALL;
       break;
     }
-    case SQL_MAX_INDEX_SIZE: // 102
-    case SQL_MAX_ROW_SIZE: // 104
+    case SQL_MAX_INDEX_SIZE:      // 102
+    case SQL_MAX_ROW_SIZE:        // 104
     case SQL_MAX_STATEMENT_LEN: { // 105
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
     }
     case SQL_MAX_ROW_SIZE_INCLUDES_LONG: { // 103
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_MAX_TABLES_IN_SELECT: // 106
-    case SQL_MAX_USER_NAME_LEN: { // 107
+    case SQL_MAX_USER_NAME_LEN: {  // 107
       *((SQLUSMALLINT*)InfoValue) = 0;
       break;
     }
-    case SQL_MAX_CHAR_LITERAL_LEN: // 108
+    case SQL_MAX_CHAR_LITERAL_LEN:     // 108
     case SQL_MAX_BINARY_LITERAL_LEN: { // 112
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
     }
     case SQL_LIKE_ESCAPE_CLAUSE: { // 113
-      writeNullTermStringToBuffer(InfoValue, "Y", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "Y", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_OJ_CAPABILITIES: { // 115
-      *((SQLUINTEGER*)InfoValue) =
-          SQL_OJ_LEFT | SQL_OJ_RIGHT | SQL_OJ_FULL | SQL_OJ_NESTED |
-          SQL_OJ_NOT_ORDERED | SQL_OJ_INNER | SQL_OJ_ALL_COMPARISON_OPS;
+      *((SQLUINTEGER*)InfoValue) = SQL_OJ_LEFT | SQL_OJ_RIGHT | SQL_OJ_FULL |
+                                   SQL_OJ_NESTED | SQL_OJ_NOT_ORDERED |
+                                   SQL_OJ_INNER | SQL_OJ_ALL_COMPARISON_OPS;
       break;
     }
-    case SQL_DYNAMIC_CURSOR_ATTRIBUTES1: // 144
-    case SQL_DYNAMIC_CURSOR_ATTRIBUTES2: // 145
-    case SQL_KEYSET_CURSOR_ATTRIBUTES1: // 150
-    case SQL_KEYSET_CURSOR_ATTRIBUTES2: // 151
-    case SQL_STATIC_CURSOR_ATTRIBUTES1: // 167
+    case SQL_DYNAMIC_CURSOR_ATTRIBUTES1:  // 144
+    case SQL_DYNAMIC_CURSOR_ATTRIBUTES2:  // 145
+    case SQL_KEYSET_CURSOR_ATTRIBUTES1:   // 150
+    case SQL_KEYSET_CURSOR_ATTRIBUTES2:   // 151
+    case SQL_STATIC_CURSOR_ATTRIBUTES1:   // 167
     case SQL_STATIC_CURSOR_ATTRIBUTES2: { // 168
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
@@ -1015,8 +1043,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_FORWARD_ONLY_CURSOR_ATTRIBUTES2: { // 147
-      *((SQLUINTEGER*)InfoValue) = SQL_CA2_READ_ONLY_CONCURRENCY |
-                                   SQL_CA2_MAX_ROWS_SELECT;
+      *((SQLUINTEGER*)InfoValue) =
+          SQL_CA2_READ_ONLY_CONCURRENCY | SQL_CA2_MAX_ROWS_SELECT;
       break;
     }
     case SQL_BATCH_ROW_COUNT: // 120
@@ -1039,15 +1067,14 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_SQL92_DATETIME_FUNCTIONS: { // 155
-      *((SQLUINTEGER*)InfoValue) = SQL_SDF_CURRENT_DATE |
-                                   SQL_SDF_CURRENT_TIME |
+      *((SQLUINTEGER*)InfoValue) = SQL_SDF_CURRENT_DATE | SQL_SDF_CURRENT_TIME |
                                    SQL_SDF_CURRENT_TIMESTAMP;
       break;
     }
     case SQL_SQL92_FOREIGN_KEY_DELETE_RULE: // 156
     case SQL_SQL92_FOREIGN_KEY_UPDATE_RULE: // 157
-    case SQL_SQL92_GRANT: // 158
-    case SQL_SQL92_REVOKE: // 162
+    case SQL_SQL92_GRANT:                   // 158
+    case SQL_SQL92_REVOKE:                  // 162
     case SQL_SQL92_ROW_VALUE_CONSTRUCTOR: { // 163
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
@@ -1068,30 +1095,31 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
     }
-    case SQL_CREATE_ASSERTION: // 127
+    case SQL_CREATE_ASSERTION:     // 127
     case SQL_CREATE_CHARACTER_SET: // 128
-    case SQL_CREATE_COLLATION: // 129
-    case SQL_CREATE_DOMAIN: // 130
-    case SQL_CREATE_SCHEMA: // 131
-    case SQL_CREATE_TABLE: // 132
-    case SQL_CREATE_TRANSLATION: // 133
-    case SQL_CREATE_VIEW: // 134
-    case SQL_DROP_ASSERTION: // 136
-    case SQL_DROP_CHARACTER_SET: // 137
-    case SQL_DROP_COLLATION: // 138
-    case SQL_DROP_DOMAIN: // 139
-    case SQL_DROP_SCHEMA: // 140
-    case SQL_DROP_TABLE: // 141
-    case SQL_DROP_TRANSLATION: // 142
-    case SQL_DROP_VIEW: // 143
-    case SQL_DDL_INDEX: // 170
-    case SQL_INSERT_STATEMENT: { // 172
+    case SQL_CREATE_COLLATION:     // 129
+    case SQL_CREATE_DOMAIN:        // 130
+    case SQL_CREATE_SCHEMA:        // 131
+    case SQL_CREATE_TABLE:         // 132
+    case SQL_CREATE_TRANSLATION:   // 133
+    case SQL_CREATE_VIEW:          // 134
+    case SQL_DROP_ASSERTION:       // 136
+    case SQL_DROP_CHARACTER_SET:   // 137
+    case SQL_DROP_COLLATION:       // 138
+    case SQL_DROP_DOMAIN:          // 139
+    case SQL_DROP_SCHEMA:          // 140
+    case SQL_DROP_TABLE:           // 141
+    case SQL_DROP_TRANSLATION:     // 142
+    case SQL_DROP_VIEW:            // 143
+    case SQL_DDL_INDEX:            // 170
+    case SQL_INSERT_STATEMENT: {   // 172
       // Read-only use: no DDL or DML capabilities are advertised.
       *((SQLUINTEGER*)InfoValue) = 0;
       break;
     }
     case SQL_ACCESSIBLE_PROCEDURES: { // 20
-      writeNullTermStringToBuffer(InfoValue, "N", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "N", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_COLLATION_SEQ: { // 10004
@@ -1099,7 +1127,8 @@ _Success_(return == SQL_SUCCESS) SQLRETURN SQL_API
       break;
     }
     case SQL_XOPEN_CLI_YEAR: { // 10000
-      writeNullTermStringToBuffer(InfoValue, "1995", BufferLength, StringLengthPtr);
+      writeNullTermStringToBuffer(
+          InfoValue, "1995", BufferLength, StringLengthPtr);
       break;
     }
     case SQL_CURSOR_SENSITIVITY: { // 10001

@@ -19,10 +19,12 @@ SQLRETURN SQL_API SQLNumResultCols(SQLHSTMT StatementHandle,
       *ColumnCount = queryColumnCount;
     }
     WriteLog(LL_TRACE,
-             "  Result col count is set to: " + std::to_string(queryColumnCount));
+             "  Result col count is set to: " +
+                 std::to_string(queryColumnCount));
     return statement->trinoQuery->hasError() ? SQL_ERROR : SQL_SUCCESS;
   } catch (const std::exception& ex) {
-    WriteLog(LL_ERROR, "  ERROR in SQLNumResultCols: " + std::string(ex.what()));
+    WriteLog(LL_ERROR,
+             "  ERROR in SQLNumResultCols: " + std::string(ex.what()));
     statement->setError(ErrorInfo(std::string("SQLNumResultCols: ") + ex.what(),
                                   sqlStateForException(ex)));
     return SQL_ERROR;

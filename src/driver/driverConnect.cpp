@@ -8,10 +8,10 @@
 #include "config/profileReader.hpp"
 #include "handles/connHandle.hpp"
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../util/delimKvpHelper.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
-#include "../trinoAPIWrapper/trinoExceptions.hpp"
 
 // Return a copy of the KVPs that is safe to write to the log.
 static std::map<std::string, std::string>

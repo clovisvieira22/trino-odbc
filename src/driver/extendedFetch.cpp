@@ -25,13 +25,13 @@ SQLRETURN SQL_API SQLExtendedFetch(SQLHSTMT hstmt,
         ErrorInfo("Fetch type out of range (cursor is forward-only)", "HY106"));
     return SQL_ERROR;
   }
-  Descriptor* ird               = statement->impRowDesc;
-  SQLULEN* savedRowsFetched     = ird->Field_RowsProcessedPtr;
-  SQLUSMALLINT* savedRowStatus  = ird->Field_ArrayStatusPtr;
-  ird->Field_RowsProcessedPtr   = pcrow;
-  ird->Field_ArrayStatusPtr     = rgfRowStatus;
-  SQLRETURN ret                 = SQLFetch(hstmt);
-  ird->Field_RowsProcessedPtr   = savedRowsFetched;
-  ird->Field_ArrayStatusPtr     = savedRowStatus;
+  Descriptor* ird              = statement->impRowDesc;
+  SQLULEN* savedRowsFetched    = ird->Field_RowsProcessedPtr;
+  SQLUSMALLINT* savedRowStatus = ird->Field_ArrayStatusPtr;
+  ird->Field_RowsProcessedPtr  = pcrow;
+  ird->Field_ArrayStatusPtr    = rgfRowStatus;
+  SQLRETURN ret                = SQLFetch(hstmt);
+  ird->Field_RowsProcessedPtr  = savedRowsFetched;
+  ird->Field_ArrayStatusPtr    = savedRowStatus;
   return ret;
 }

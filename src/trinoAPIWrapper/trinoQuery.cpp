@@ -349,8 +349,8 @@ void TrinoQuery::post() {
             this->connectionConfig->responseData.substr(0, 300));
   }
   throw std::runtime_error(
-      "Unexpected Trino POST status: " + std::to_string(httpStatusCode) +
-      " " + this->connectionConfig->responseData.substr(0, 300));
+      "Unexpected Trino POST status: " + std::to_string(httpStatusCode) + " " +
+      this->connectionConfig->responseData.substr(0, 300));
 }
 
 void TrinoQuery::poll(TrinoQueryPollMode mode) {
@@ -383,7 +383,7 @@ void TrinoQuery::poll(TrinoQueryPollMode mode) {
     curl_easy_setopt(curl, CURLOPT_URL, this->nextUri.c_str());
 
     CURLcode res;
-    res = curl_easy_perform(curl);
+    res                 = curl_easy_perform(curl);
     long httpStatusCode = this->connectionConfig->getLastHTTPStatusCode();
     UpdateStatus updateStatus;
     if (res == CURLE_OK and httpStatusCode == 200) {

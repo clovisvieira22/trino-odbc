@@ -7,9 +7,9 @@
 #include "config/profileReader.hpp"
 #include "handles/connHandle.hpp"
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
-#include "../trinoAPIWrapper/trinoExceptions.hpp"
 
 
 SQLRETURN SQL_API SQLConnect(SQLHDBC ConnectionHandle,

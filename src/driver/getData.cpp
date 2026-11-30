@@ -39,11 +39,12 @@ static SQLRETURN getCharDataInPieces(Statement* statement,
     return SQL_NO_DATA;
   }
 
-  size_t offset    = statement->getDataOffset;
-  size_t remaining = text.size() - offset;
+  size_t offset     = statement->getDataOffset;
+  size_t remaining  = text.size() - offset;
   size_t copyLength = 0;
   if (buffer and bufferLength > 0) {
-    copyLength = std::min<size_t>(remaining, static_cast<size_t>(bufferLength - 1));
+    copyLength =
+        std::min<size_t>(remaining, static_cast<size_t>(bufferLength - 1));
     memcpy(buffer, text.data() + offset, copyLength);
     static_cast<char*>(buffer)[copyLength] = '\0';
   }

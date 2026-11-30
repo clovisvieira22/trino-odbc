@@ -17,8 +17,8 @@ void Statement::columnsChangedCallback(TrinoQuery* trinoQuery) {
   for (const ColumnDescription& colDescription :
        trinoQuery->getColumnDescriptions()) {
     DescriptorField field = rowDescriptor->getField(i);
-    OdbcTypeInfo typeInfo = describeTrinoType(colDescription.getRawType(),
-                                              colDescription.getTypeArguments());
+    OdbcTypeInfo typeInfo = describeTrinoType(
+        colDescription.getRawType(), colDescription.getTypeArguments());
     field.columnName       = colDescription.getName();
     field.trinoRawTypeName = colDescription.getRawType();
     // Trino does not say whether a result column can be NULL, so assume
@@ -52,15 +52,14 @@ Statement::Statement(ConnectionConfig* connectionConfig) {
       &Statement::columnsChangedCallback, this, std::placeholders::_1));
 
   // Register a callback to reset cursor position when a new query is posted.
-  this->trinoQuery->registerPostCallback(
-      [this](TrinoQuery*) {
-        this->fetchedPosition = -1;
-        this->rowsReturned    = 0;
-        this->getDataColumn   = 0;
-        this->getDataOffset   = 0;
-        // A new query starts with a clean diagnostic area.
-        this->errorInfo = ErrorInfo();
-      });
+  this->trinoQuery->registerPostCallback([this](TrinoQuery*) {
+    this->fetchedPosition = -1;
+    this->rowsReturned    = 0;
+    this->getDataColumn   = 0;
+    this->getDataOffset   = 0;
+    // A new query starts with a clean diagnostic area.
+    this->errorInfo = ErrorInfo();
+  });
 }
 
 Statement::~Statement() {
@@ -99,11 +98,11 @@ void Statement::reset() {
 void Statement::unbindColumns() {
   Descriptor* rowDescriptor = this->getRowDescriptor();
   for (SQLSMALLINT i = 0; i < rowDescriptor->getFieldCount(); i++) {
-    DescriptorField field       = rowDescriptor->getField(i);
-    field.bufferPtr             = nullptr;
-    field.bufferStrLenOrIndPtr  = nullptr;
-    field.bufferLength          = -1;
-    field.bufferCDataType       = SQL_UNKNOWN_TYPE;
+    DescriptorField field      = rowDescriptor->getField(i);
+    field.bufferPtr            = nullptr;
+    field.bufferStrLenOrIndPtr = nullptr;
+    field.bufferLength         = -1;
+    field.bufferCDataType      = SQL_UNKNOWN_TYPE;
     rowDescriptor->setField(i, field);
   }
 }

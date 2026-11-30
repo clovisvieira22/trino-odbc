@@ -104,8 +104,8 @@ ConnectionConfig::ConnectionConfig(std::string hostname,
       break;
     }
     case AM_BASIC_AUTH: {
-      this->authConfigPtr = getBasicAuthConfigPtr(
-          hostname, port, connectionName, user, password);
+      this->authConfigPtr =
+          getBasicAuthConfigPtr(hostname, port, connectionName, user, password);
       break;
     }
     case AM_DEVICE_FLOW: {

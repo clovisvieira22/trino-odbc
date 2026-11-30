@@ -85,8 +85,7 @@ SQLRETURN SQL_API SQLSetConnectAttr(SQLHDBC ConnectionHandle,
         if (StringLength == SQL_NTS or StringLength < 0) {
           catalog = std::string(static_cast<const char*>(Value));
         } else {
-          catalog =
-              std::string(static_cast<const char*>(Value), StringLength);
+          catalog = std::string(static_cast<const char*>(Value), StringLength);
         }
       }
       connection->setCurrentCatalog(catalog);

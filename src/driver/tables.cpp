@@ -4,10 +4,10 @@
 
 #include <string>
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/stringSplitAndTrim.hpp"
 #include "../util/writeLog.hpp"
-#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "handles/statementHandle.hpp"
 
 std::string ALL_CATALOGS_QUERY = R"SQL(

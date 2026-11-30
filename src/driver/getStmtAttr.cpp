@@ -28,7 +28,7 @@ SQLRETURN SQL_API SQLGetStmtAttr(SQLHSTMT StatementHandle,
 
   Descriptor* ard = statement->getRowDescriptor();
   Descriptor* ird = statement->impRowDesc;
-  auto setULen = [&](SQLULEN value) {
+  auto setULen    = [&](SQLULEN value) {
     if (Value) {
       *reinterpret_cast<SQLULEN*>(Value) = value;
     }
@@ -95,7 +95,7 @@ SQLRETURN SQL_API SQLGetStmtAttr(SQLHSTMT StatementHandle,
     case SQL_ATTR_MAX_LENGTH: // 3
       setULen(0);
       break;
-    case SQL_ATTR_METADATA_ID: // 10014
+    case SQL_ATTR_METADATA_ID:     // 10014
     case SQL_ATTR_ENABLE_AUTO_IPD: // 15
       setULen(SQL_FALSE);
       break;

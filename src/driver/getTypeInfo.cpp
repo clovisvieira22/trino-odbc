@@ -3,8 +3,8 @@
 #include <sqlext.h>
 
 #include <map>
-#include <vector>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 #include "../util/writeLog.hpp"
 #include "handles/statementHandle.hpp"
@@ -238,8 +238,8 @@ SQLRETURN SQL_API SQLGetTypeInfo(SQLHSTMT StatementHandle,
     return getTypeInfoImpl(statement, DataType);
   } catch (const std::exception& ex) {
     WriteLog(LL_ERROR, "  ERROR in SQLGetTypeInfo: " + std::string(ex.what()));
-    statement->setError(ErrorInfo(std::string("SQLGetTypeInfo: ") + ex.what(),
-                                  "HY000"));
+    statement->setError(
+        ErrorInfo(std::string("SQLGetTypeInfo: ") + ex.what(), "HY000"));
     return SQL_ERROR;
   }
 }

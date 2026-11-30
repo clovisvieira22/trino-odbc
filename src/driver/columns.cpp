@@ -2,9 +2,9 @@
 #include <sql.h>
 #include <sqlext.h>
 
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "../util/stringFromChar.hpp"
 #include "../util/writeLog.hpp"
-#include "../trinoAPIWrapper/trinoExceptions.hpp"
 #include "handles/statementHandle.hpp"
 
 // Escape a value for use inside a single-quoted SQL literal.
@@ -89,30 +89,36 @@ std::string constructColumnQuery(std::string catalog,
   // `like` unless it's actually required.
   if (!catalog.empty()) {
     if (catalog.find('%') != std::string::npos) {
-      query += std::string("AND table_cat LIKE '" + sqlLiteral(catalog) + "'\n");
+      query +=
+          std::string("AND table_cat LIKE '" + sqlLiteral(catalog) + "'\n");
     } else {
       query += std::string("AND table_cat = '" + sqlLiteral(catalog) + "'\n");
     }
   }
   if (!schema.empty()) {
     if (schema.find('%') != std::string::npos) {
-      query += std::string("AND table_schem LIKE '" + sqlLiteral(schema) + "'\n");
+      query +=
+          std::string("AND table_schem LIKE '" + sqlLiteral(schema) + "'\n");
     } else {
       query += std::string("AND table_schem = '" + sqlLiteral(schema) + "'\n");
     }
   }
   if (!tableName.empty()) {
     if (tableName.find('%') != std::string::npos) {
-      query += std::string("AND table_name LIKE '" + sqlLiteral(tableName) + "'\n");
+      query +=
+          std::string("AND table_name LIKE '" + sqlLiteral(tableName) + "'\n");
     } else {
-      query += std::string("AND table_name = '" + sqlLiteral(tableName) + "'\n");
+      query +=
+          std::string("AND table_name = '" + sqlLiteral(tableName) + "'\n");
     }
   }
   if (!columnName.empty()) {
     if (columnName.find('%') != std::string::npos) {
-      query += std::string("AND column_name LIKE '" + sqlLiteral(columnName) + "'\n");
+      query += std::string("AND column_name LIKE '" + sqlLiteral(columnName) +
+                           "'\n");
     } else {
-      query += std::string("AND column_name = '" + sqlLiteral(columnName) + "'\n");
+      query +=
+          std::string("AND column_name = '" + sqlLiteral(columnName) + "'\n");
     }
   }
 
@@ -127,14 +133,14 @@ std::string constructColumnQuery(std::string catalog,
 
 static SQLRETURN
 columnsImpl(SQLHSTMT StatementHandle,
-           _In_reads_opt_(NameLength1) SQLCHAR* CatalogNameChars,
-           SQLSMALLINT NameLength1,
-           _In_reads_opt_(NameLength2) SQLCHAR* SchemaNameChars,
-           SQLSMALLINT NameLength2,
-           _In_reads_opt_(NameLength3) SQLCHAR* TableNameChars,
-           SQLSMALLINT NameLength3,
-           _In_reads_opt_(NameLength4) SQLCHAR* ColumnNameChars,
-           SQLSMALLINT NameLength4) {
+            _In_reads_opt_(NameLength1) SQLCHAR* CatalogNameChars,
+            SQLSMALLINT NameLength1,
+            _In_reads_opt_(NameLength2) SQLCHAR* SchemaNameChars,
+            SQLSMALLINT NameLength2,
+            _In_reads_opt_(NameLength3) SQLCHAR* TableNameChars,
+            SQLSMALLINT NameLength3,
+            _In_reads_opt_(NameLength4) SQLCHAR* ColumnNameChars,
+            SQLSMALLINT NameLength4) {
   WriteLog(LL_TRACE, "Entering SQLColumns");
   if (!StatementHandle) {
     WriteLog(LL_ERROR, "  ERROR: Invalid handle in SQLTables");

@@ -44,8 +44,10 @@ SQLRETURN SQL_API SQLGetDiagRec(SQLSMALLINT HandleType,
         writeNullTermStringToPtr<SQLINTEGER>(
             SqlStatePtr, errorInfo.sqlStateCode, nullptr);
 
-        writeNullTermStringToBuffer(
-            MessageTextPtr, errorInfo.errorMessage, BufferLength, TextLengthPtr);
+        writeNullTermStringToBuffer(MessageTextPtr,
+                                    errorInfo.errorMessage,
+                                    BufferLength,
+                                    TextLengthPtr);
 
         if (NativeErrorPtr != nullptr) {
           *NativeErrorPtr =

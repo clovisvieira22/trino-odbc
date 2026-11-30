@@ -65,8 +65,8 @@ static SQLRETURN colAttributeImpl(Statement* statement,
       return setNumber(t.verboseType);
     case SQL_DESC_DATETIME_INTERVAL_CODE: // 1007
       return setNumber(t.datetimeSub);
-    case SQL_COLUMN_LENGTH:  // 3
-    case SQL_DESC_LENGTH:    // 1003
+    case SQL_COLUMN_LENGTH: // 3
+    case SQL_DESC_LENGTH:   // 1003
       return setNumber(static_cast<SQLLEN>(t.columnSize));
     case SQL_COLUMN_PRECISION: // 4
     case SQL_DESC_PRECISION:   // 1005
@@ -97,13 +97,13 @@ static SQLRETURN colAttributeImpl(Statement* statement,
       return setNumber(SQL_PRED_SEARCHABLE);
     case SQL_DESC_UNNAMED: // 1012
       return setNumber(SQL_NAMED);
-    case SQL_DESC_TYPE_NAME:  // 14
+    case SQL_DESC_TYPE_NAME: // 14
       return setString(t.typeName);
     case SQL_DESC_LOCAL_TYPE_NAME: // 29
       return setString(t.typeName);
-    case SQL_COLUMN_NAME:          // 1
-    case SQL_DESC_NAME:            // 1011
-    case SQL_DESC_LABEL:           // 18
+    case SQL_COLUMN_NAME:           // 1
+    case SQL_DESC_NAME:             // 1011
+    case SQL_DESC_LABEL:            // 18
     case SQL_DESC_BASE_COLUMN_NAME: // 22
       return setString(column.getName());
     case SQL_DESC_TABLE_NAME:      // 15

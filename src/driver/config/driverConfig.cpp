@@ -1,8 +1,8 @@
 #include "driverConfig.hpp"
 
-#include <cctype>
 #include "../../util/capitalize.hpp"
 #include "../../util/writeLog.hpp"
+#include <cctype>
 
 
 std::vector<std::string> LOG_LEVEL_NAMES = {
@@ -29,15 +29,17 @@ std::map<std::string, LogLevel> LOG_NAME_TO_LOG_LEVEL = {
     std::make_pair("None", LL_NONE),
 };
 
-std::vector<std::string> AUTH_METHOD_NAMES = {
-    "No Auth", "External Auth", "OIDC Client Cred Auth", "Device Flow", "Basic Auth"};
+std::vector<std::string> AUTH_METHOD_NAMES = {"No Auth",
+                                              "External Auth",
+                                              "OIDC Client Cred Auth",
+                                              "Device Flow",
+                                              "Basic Auth"};
 
-std::vector<ApiAuthMethod> AUTH_METHOD_VALUES = {
-    AM_NO_AUTH,
-    AM_EXTERNAL_AUTH,
-    AM_CLIENT_CRED_AUTH,
-    AM_DEVICE_FLOW,
-    AM_BASIC_AUTH};
+std::vector<ApiAuthMethod> AUTH_METHOD_VALUES = {AM_NO_AUTH,
+                                                 AM_EXTERNAL_AUTH,
+                                                 AM_CLIENT_CRED_AUTH,
+                                                 AM_DEVICE_FLOW,
+                                                 AM_BASIC_AUTH};
 
 std::map<ApiAuthMethod, std::string> AUTH_METHOD_TO_AUTH_NAME = {
     std::make_pair(AM_NO_AUTH, "No Auth"),
@@ -148,8 +150,7 @@ void DriverConfig::setSslVerify(std::string sslVerify) {
     v.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
   }
   // Anything other than an explicit "off" keeps verification on.
-  this->sslVerify =
-      !(v == "0" or v == "false" or v == "no" or v == "off");
+  this->sslVerify = !(v == "0" or v == "false" or v == "no" or v == "off");
 }
 
 // Port - Accepts and returns both integers and strings.

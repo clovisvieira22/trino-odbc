@@ -111,9 +111,8 @@ std::string descriptorFieldToParameterText(const DescriptorField& field) {
 static void executeWithParameters(Statement* statement) {
   TrinoQuery* trinoQuery   = statement->trinoQuery;
   std::string preparedName = getRandomText(12);
-  trinoQuery->setQuery(std::format("PREPARE \"{}\" FROM\n{}",
-                                   preparedName,
-                                   statement->preparedText));
+  trinoQuery->setQuery(std::format(
+      "PREPARE \"{}\" FROM\n{}", preparedName, statement->preparedText));
   trinoQuery->post();
   trinoQuery->poll(UntilQueryPrepared);
   if (trinoQuery->hasError()) {
@@ -172,9 +171,8 @@ SQLRETURN SQL_API SQLExecute(SQLHSTMT StatementHandle) {
     WriteLog(LL_ERROR,
              "  ERROR: Exception thrown during SQLExecute: " +
                  std::string(ex.what()));
-    statement->setError(
-        ErrorInfo("SQLExecute: " + std::string(ex.what()),
-                  sqlStateForException(ex)));
+    statement->setError(ErrorInfo("SQLExecute: " + std::string(ex.what()),
+                                  sqlStateForException(ex)));
     return SQL_ERROR;
   }
 }

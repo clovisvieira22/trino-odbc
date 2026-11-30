@@ -30,22 +30,22 @@ zone, varbinary, uuid, ...) are exposed as VARCHAR, and their values are
 returned as text.
 */
 struct OdbcTypeInfo {
-    SQLSMALLINT sqlType       = SQL_VARCHAR;
+    SQLSMALLINT sqlType = SQL_VARCHAR;
     // SQL_DESC_TYPE: the verbose type (SQL_DATETIME for date/time types).
-    SQLSMALLINT verboseType   = SQL_VARCHAR;
+    SQLSMALLINT verboseType = SQL_VARCHAR;
     // SQL_DESC_DATETIME_INTERVAL_CODE for date/time types, else 0.
-    SQLSMALLINT datetimeSub   = 0;
+    SQLSMALLINT datetimeSub = 0;
     // ColumnSize as defined by ODBC (characters for text, digits for
     // numbers, characters of the literal for date/time types).
     SQLULEN columnSize        = 0;
     SQLSMALLINT decimalDigits = 0;
     // Bytes needed to hold a value in its default C type.
-    SQLLEN octetLength        = 0;
-    SQLLEN displaySize        = 0;
-    SQLINTEGER numPrecRadix   = 0;
-    bool isUnsigned           = true;
-    bool caseSensitive        = false;
-    bool fixedPrecScale       = false;
+    SQLLEN octetLength      = 0;
+    SQLLEN displaySize      = 0;
+    SQLINTEGER numPrecRadix = 0;
+    bool isUnsigned         = true;
+    bool caseSensitive      = false;
+    bool fixedPrecScale     = false;
     // The Trino type name, e.g. "varchar" or "decimal".
     std::string typeName;
 };
