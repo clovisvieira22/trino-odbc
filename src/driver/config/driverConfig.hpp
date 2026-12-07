@@ -27,6 +27,9 @@ class DriverConfig {
     std::string oidcScope        = "";
     std::string tokenEndpoint    = "";
     std::string grantType        = "";
+    std::string user             = "";
+    std::string password         = "";
+    bool sslVerify               = true;
 
     // Metadata describing the status of this config object.
     bool isSaved = false;
@@ -77,9 +80,24 @@ class DriverConfig {
     std::string getGrantType();
     void setGrantType(std::string grantType);
 
+    std::string getUser();
+    void setUser(std::string user);
+
+    std::string getPassword();
+    void setPassword(std::string password);
+
+    // Whether the server's TLS certificate (and host name) is verified.
+    bool getSslVerify();
+    std::string getSslVerifyStr();
+    void setSslVerify(bool sslVerify);
+    void setSslVerify(std::string sslVerify);
+
     std::string serialize();
     static DriverConfig deserialize(const std::string& jsonStr);
 };
 
 DriverConfig driverConfigFromKVPs(std::map<std::string, std::string> kvps);
 std::map<std::string, std::string> driverConfigToKVPs(DriverConfig config);
+
+// Add https:// to a bare host name or IP. Strips a trailing slash.
+std::string normalizeHostname(std::string hostname);

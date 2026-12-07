@@ -117,7 +117,11 @@ parseKVPsFromDelimStr(const std::string& kvpStr,
     }
 
     kvps[key] = value;
-    keyStart  = valueEnd + 1;
+    if (*valueEnd == '\0') {
+      // Do not step past the terminating null character.
+      break;
+    }
+    keyStart = valueEnd + 1;
   }
 
   return kvps;
@@ -125,12 +129,77 @@ parseKVPsFromDelimStr(const std::string& kvpStr,
 
 std::map<std::string, std::string>
 parseKVPsFromSemicolonDelimStr(const std::string& kvpStr) {
-  char delimiter          = ';';
-  bool lowercaseKeys      = true;
-  bool trimKeysWhitespace = true;
-  bool stripDoubleQuotes  = false;
-  return parseKVPsFromDelimStr(
-      kvpStr, delimiter, lowercaseKeys, trimKeysWhitespace, stripDoubleQuotes);
+  /*
+  ODBC connection string grammar: key=value pairs separated by ';'. A value
+  may be wrapped in braces, as in PWD={a;b=c}, so it can hold ';' and '='.
+  Inside braces, '}}' stands for a literal '}'. Keys are lowercased and
+  trimmed. Empty segments (";;", a leading or trailing ';') are skipped.
+  */
+  std::map<std::string, std::string> kvps;
+  size_t i       = 0;
+  const size_t n = kvpStr.size();
+
+  while (i < n) {
+    // Skip separators and leading whitespace.
+    while (i < n and
+           (kvpStr[i] == ';' or kvpStr[i] == ' ' or kvpStr[i] == '\t')) {
+      i++;
+    }
+    if (i >= n) {
+      break;
+    }
+
+    size_t keyStart = i;
+    while (i < n and kvpStr[i] != '=' and kvpStr[i] != ';') {
+      i++;
+    }
+    std::string key = kvpStr.substr(keyStart, i - keyStart);
+    trim(key);
+    if (i >= n or kvpStr[i] == ';') {
+      // A key without '=' is malformed. Ignore it.
+      continue;
+    }
+    i++; // Skip '='
+
+    std::string value;
+    // Allow whitespace before an opening brace.
+    size_t probe = i;
+    while (probe < n and kvpStr[probe] == ' ') {
+      probe++;
+    }
+    if (probe < n and kvpStr[probe] == '{') {
+      i = probe + 1;
+      while (i < n) {
+        if (kvpStr[i] == '}') {
+          if (i + 1 < n and kvpStr[i + 1] == '}') {
+            value.push_back('}');
+            i += 2;
+            continue;
+          }
+          i++; // Closing brace
+          break;
+        }
+        value.push_back(kvpStr[i]);
+        i++;
+      }
+      // Skip anything up to the next separator.
+      while (i < n and kvpStr[i] != ';') {
+        i++;
+      }
+    } else {
+      size_t valueStart = i;
+      while (i < n and kvpStr[i] != ';') {
+        i++;
+      }
+      value = kvpStr.substr(valueStart, i - valueStart);
+    }
+
+    if (!key.empty()) {
+      kvps[toLowercase(key)] = value;
+    }
+  }
+
+  return kvps;
 }
 
 std::map<std::string, std::string>

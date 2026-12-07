@@ -2,34 +2,56 @@
 #include <sql.h>
 #include <sqlext.h>
 
-#include <map>
-
+#include "../trinoAPIWrapper/trinoExceptions.hpp"
+#include "../util/valuePtrHelper.hpp"
 #include "../util/writeLog.hpp"
 #include "handles/statementHandle.hpp"
 #include "mappings/typeMappings.hpp"
 
-SQLULEN static inferODBCColumnSize(ColumnDescription description) {
-  std::string rawType = description.getRawType();
-  if (TRINO_RAW_TYPE_TO_ODBC_SIZE_BYTES.count(rawType)) {
-    SQLULEN odbcSizeBytes = TRINO_RAW_TYPE_TO_ODBC_SIZE_BYTES[rawType];
-    WriteLog(LL_TRACE,
-             "  ODBC Type Size inferred as: " + std::to_string(odbcSizeBytes));
-    return odbcSizeBytes;
+static SQLRETURN describeColImpl(Statement* statement,
+                                 SQLUSMALLINT ColumnNumber,
+                                 SQLCHAR* ColumnName,
+                                 SQLSMALLINT BufferLength,
+                                 SQLSMALLINT* NameLength,
+                                 SQLSMALLINT* DataType,
+                                 SQLULEN* ColumnSize,
+                                 SQLSMALLINT* DecimalDigits,
+                                 SQLSMALLINT* Nullable) {
+  ensurePreparedQueryStarted(statement);
+  const std::vector<ColumnDescription>& columnDescriptions =
+      statement->trinoQuery->getColumnDescriptions();
+  if (statement->trinoQuery->hasError()) {
+    return SQL_ERROR;
   }
-  if (rawType == "varchar") {
-    // Varchars have an argument that specifies their length.
-    return description.getTypeArguments()[0]["value"];
+  if (ColumnNumber < 1 or ColumnNumber > columnDescriptions.size()) {
+    statement->setError(ErrorInfo("Invalid descriptor index", "07009"));
+    return SQL_ERROR;
   }
-  throw std::invalid_argument("Cannot determine size of column: " +
-                              description.getName());
-}
 
-SQLSMALLINT static inferODBCTypeCode(ColumnDescription description) {
-  std::string rawType      = description.getRawType();
-  SQLSMALLINT odbcTypeCode = TRINO_RAW_TYPE_TO_ODBC_TYPE_CODE[rawType];
-  WriteLog(LL_TRACE,
-           "  ODBC Type Code inferred as: " + std::to_string(odbcTypeCode));
-  return odbcTypeCode;
+  const ColumnDescription& column = columnDescriptions.at(ColumnNumber - 1);
+  OdbcTypeInfo typeInfo =
+      describeTrinoType(column.getRawType(), column.getTypeArguments());
+
+  bool truncated = writeNullTermStringToBuffer(
+      ColumnName, column.getName(), BufferLength, NameLength);
+  if (DataType) {
+    *DataType = typeInfo.sqlType;
+  }
+  if (ColumnSize) {
+    *ColumnSize = typeInfo.columnSize;
+  }
+  if (DecimalDigits) {
+    *DecimalDigits = typeInfo.decimalDigits;
+  }
+  if (Nullable) {
+    // Trino does not tell whether a result column can hold NULLs.
+    *Nullable = SQL_NULLABLE;
+  }
+  if (truncated) {
+    statement->setError(ErrorInfo("String data, right truncated", "01004"));
+    return SQL_SUCCESS_WITH_INFO;
+  }
+  return SQL_SUCCESS;
 }
 
 SQLRETURN SQL_API SQLDescribeCol(SQLHSTMT StatementHandle,
@@ -44,50 +66,24 @@ SQLRETURN SQL_API SQLDescribeCol(SQLHSTMT StatementHandle,
                                  _Out_opt_ SQLSMALLINT* Nullable) {
   WriteLog(LL_TRACE, "Entering SQLDescribeCol");
   WriteLog(LL_TRACE, "  Column index: " + std::to_string(ColumnNumber));
-
+  if (!StatementHandle) {
+    return SQL_INVALID_HANDLE;
+  }
   Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
-  std::vector<ColumnDescription> columnDescriptions =
-      statement->trinoQuery->getColumnDescriptions();
-
-  ColumnDescription thisColumnDescription =
-      columnDescriptions.at(ColumnNumber - 1);
-
-  Descriptor* descriptorPtr       = statement->getRowDescriptor();
-  DescriptorField descriptorField = descriptorPtr->getField(ColumnNumber);
-
-  const std::string& columnNameString = thisColumnDescription.getName();
-  SQLSMALLINT copyLength              = std::min<SQLSMALLINT>(
-      BufferLength - 1, static_cast<SQLSMALLINT>(columnNameString.size()));
-
-  if (ColumnName) {
-    memcpy(ColumnName, columnNameString.c_str(), copyLength);
-    ColumnName[copyLength] = '\0'; // Null-terminate.
+  try {
+    return describeColImpl(statement,
+                           ColumnNumber,
+                           ColumnName,
+                           BufferLength,
+                           NameLength,
+                           DataType,
+                           ColumnSize,
+                           DecimalDigits,
+                           Nullable);
+  } catch (const std::exception& ex) {
+    WriteLog(LL_ERROR, "  ERROR in SQLDescribeCol: " + std::string(ex.what()));
+    statement->setError(ErrorInfo(std::string("SQLDescribeCol: ") + ex.what(),
+                                  sqlStateForException(ex)));
+    return SQL_ERROR;
   }
-  if (NameLength) {
-    *NameLength =
-        static_cast<SQLSMALLINT>(thisColumnDescription.getName().size());
-  }
-  if (DataType) {
-    *DataType = inferODBCTypeCode(thisColumnDescription);
-  }
-  if (ColumnSize) {
-    // Unit is bytes for binary precision data.
-    *ColumnSize = inferODBCColumnSize(thisColumnDescription);
-  }
-  if (Nullable) {
-    // I don't know that trino provides a way to determine this based on
-    // the underlying column metadata. It may be possible with additional
-    // queries of metadata, but I don't think it's in the metadata
-    // that comes with a normal SELECT statement. Assuming everything
-    // is nullable seems like a reasonable default.
-    *Nullable = SQL_NULLABLE;
-  }
-  if (DecimalDigits) {
-    // The documentation says the value "0" should be set if the number of
-    // digits cannot be determined or is not applicable. That's the default
-    // value of the descriptorField struct's scale.
-    *DecimalDigits = descriptorField.scale;
-  }
-
-  return SQL_SUCCESS;
 }

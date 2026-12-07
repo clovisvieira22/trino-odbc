@@ -21,34 +21,24 @@ SQLRETURN SQL_API SQLPrepare(SQLHSTMT StatementHandle,
 
 
   try {
-    Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
-    // Clear out any previously bound parameters. Since this is a new prepared
-    // statement, we don't want bound parameters from a prior prepared statement
-    // to interfere.
+    /*
+    The statement is not sent to Trino here. SQLExecute sends it, or the
+    first metadata call (SQLNumResultCols, SQLDescribeCol, SQLColAttribute)
+    when the application asks for the result columns before executing, as
+    Tableau does. A server-side PREPARE is only used when the application
+    binds parameters. This avoids the per-connection prepared statement
+    header growing with every query an application such as Tableau runs.
+    */
+    // Clear out any previously bound parameters. Since this is a new
+    // prepared statement, bound parameters from a prior prepared statement
+    // must not interfere.
     statementPtr->impParamDesc->reset();
-
-    // Write the PREPARE statement for this query.
-    std::string queryText = stringFromChar(StatementText, TextLength);
-    WriteLog(LL_DEBUG, "  Raw Query: " + queryText);
-    std::string preparedName = getRandomText(12);
-    std::string preparedQueryPrefix =
-        std::format("PREPARE \"{}\" FROM", preparedName);
-    std::string preparedQueryText = preparedQueryPrefix + "\n" + queryText;
-    WriteLog(LL_DEBUG, "  Prepared Query: \n" + preparedQueryText);
-
-    // Submit the prepared query to Trino for processing.
-    TrinoQuery* trinoQuery = statement->trinoQuery;
-    WriteLog(LL_DEBUG, "  Setting Prepared Query");
-    trinoQuery->setQuery(preparedQueryText);
-    WriteLog(LL_DEBUG, "  POSTing Prepared Query");
-    trinoQuery->post();
-
-    // Normally we would set the query to executed here after the POST,
-    // but since this was only preparing the query we will not mark it
-    // as executed yet. Instead we need to poll until trino has succesfully
-    // prepared the query.
-    trinoQuery->poll(UntilQueryPrepared);
-
+    statementPtr->preparedText    = stringFromChar(StatementText, TextLength);
+    statementPtr->hasPreparedText = true;
+    statementPtr->executedEarly   = false;
+    statementPtr->executed        = false;
+    statementPtr->setError(ErrorInfo());
+    WriteLog(LL_DEBUG, "  Prepared Query: " + statementPtr->preparedText);
     return SQL_SUCCESS;
 
   } catch (const std::exception& ex) {

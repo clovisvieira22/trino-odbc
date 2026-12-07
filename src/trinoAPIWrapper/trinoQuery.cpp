@@ -20,6 +20,15 @@
 // How long should we poll between requests to Trino's nextUri?
 int API_POLL_INTERVAL_MS = 25;
 
+// How often a single HTTP request is attempted before giving up.
+constexpr int MAX_HTTP_ATTEMPTS = 5;
+
+// Per the Trino client protocol, these statuses mean "retry the request".
+static bool isRetryableHttpStatus(long httpStatusCode) {
+  return httpStatusCode == 502 or httpStatusCode == 503 or
+         httpStatusCode == 504;
+}
+
 // Headers for controlling Trino's prepared statements, which is done
 // using HTTP request/response headers. Must be lower-case for
 // HTTP/2 compliance.
@@ -278,36 +287,70 @@ void TrinoQuery::post() {
                diagPrepHdr + "\"");
 
   std::string statementURL = this->connectionConfig->getStatementUrl();
-  curl_easy_setopt(curl, CURLOPT_URL, statementURL.c_str());
-  curl_easy_setopt(curl, CURLOPT_POSTFIELDS, query.c_str());
 
-  CURLcode res = curl_easy_perform(curl);
+  CURLcode res        = CURLE_OK;
+  long httpStatusCode = -1;
+  // The Trino protocol says 502/503/504 mean "try again". Anything else
+  // is final.
+  for (int attempt = 1; attempt <= MAX_HTTP_ATTEMPTS; attempt++) {
+    curl_easy_setopt(curl, CURLOPT_URL, statementURL.c_str());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, query.c_str());
+    this->connectionConfig->responseData.clear();
+    this->connectionConfig->responseHeaderData.clear();
 
-  if (res != CURLE_OK) {
-    WriteLog(LL_ERROR, std::string("CURL error: ") + curl_easy_strerror(res));
+    res = curl_easy_perform(curl);
+    if (res != CURLE_OK) {
+      WriteLog(LL_ERROR, std::string("CURL error: ") + curl_easy_strerror(res));
+    }
+    httpStatusCode = this->connectionConfig->getLastHTTPStatusCode();
+    WriteLog(LL_DEBUG,
+             "  POST result httpStatus=" + std::to_string(httpStatusCode) +
+                 " curlOk=" + std::to_string(res == CURLE_OK));
+    if (res == CURLE_OK and isRetryableHttpStatus(httpStatusCode) and
+        attempt < MAX_HTTP_ATTEMPTS) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(250 * attempt));
+      continue;
+    }
+    break;
   }
-
-  long httpStatusCode = this->connectionConfig->getLastHTTPStatusCode();
-  WriteLog(LL_INFO,
-           "  DIAG_POST_RESULT httpStatus=" + std::to_string(httpStatusCode) +
-               " curlOk=" + std::to_string(res == CURLE_OK));
 
   if (httpStatusCode == 200 and res == CURLE_OK) {
     updateSelfFromResponse();
-    if (this->nextUri.empty()) {
+    if (this->nextUri.empty() and not this->error) {
       WriteLog(LL_ERROR,
                "  Error POSTing query. No next_uri in response " +
                    std::to_string(httpStatusCode));
       throw std::runtime_error("No NextURI in Trino POST response");
     }
-  } else {
-    // If we get here, there was a problem posting the query.
-    WriteLog(LL_ERROR,
-             "  Error POSTing query. CURL status code was " +
-                 std::to_string(httpStatusCode));
-    throw std::runtime_error("Unexpected Trino POST status: " +
-                             std::to_string(httpStatusCode));
+    return;
   }
+
+  // If we get here, there was a problem posting the query.
+  WriteLog(LL_ERROR,
+           "  Error POSTing query. HTTP status code was " +
+               std::to_string(httpStatusCode));
+  if (res != CURLE_OK) {
+    // Network or TLS problem: the server never answered.
+    throw TrinoConnectError("08001",
+                            this->connectionConfig->describeCurlError(res),
+                            static_cast<int>(res));
+  }
+  if (httpStatusCode == 401) {
+    throw TrinoConnectError(
+        "28000",
+        "Trino rejected the user name or password (HTTP 401). Check the "
+        "user and password, and that the server uses password "
+        "authentication.");
+  }
+  if (httpStatusCode == 403) {
+    throw TrinoConnectError(
+        "28000",
+        "Trino refused access for this user (HTTP 403): " +
+            this->connectionConfig->responseData.substr(0, 300));
+  }
+  throw std::runtime_error(
+      "Unexpected Trino POST status: " + std::to_string(httpStatusCode) + " " +
+      this->connectionConfig->responseData.substr(0, 300));
 }
 
 void TrinoQuery::poll(TrinoQueryPollMode mode) {
@@ -321,9 +364,16 @@ void TrinoQuery::poll(TrinoQueryPollMode mode) {
   if (this->completed) {
     return;
   }
+  if (this->nextUri.empty()) {
+    // Nothing was sent to Trino yet, so there is nothing to poll.
+    return;
+  }
 
   CURL* curl    = this->connectionConfig->getCurl();
   int pollCount = 1;
+  // Consecutive failed requests. A network failure or an unexpected HTTP
+  // status must end in an error, never in an endless retry loop.
+  int failures = 0;
   while (!this->completed) {
     // Since we're reusing the curl handle, we need to clear any
     // data returned from it. This is kind of ugly, but it is
@@ -333,11 +383,43 @@ void TrinoQuery::poll(TrinoQueryPollMode mode) {
     curl_easy_setopt(curl, CURLOPT_URL, this->nextUri.c_str());
 
     CURLcode res;
-    res = curl_easy_perform(curl);
+    res                 = curl_easy_perform(curl);
+    long httpStatusCode = this->connectionConfig->getLastHTTPStatusCode();
     UpdateStatus updateStatus;
-    if (res == CURLE_OK) {
+    if (res == CURLE_OK and httpStatusCode == 200) {
+      failures = 0;
       handlePreparedStatementHeaders();
       updateStatus = updateSelfFromResponse();
+    } else {
+      failures++;
+      bool retryable =
+          (res == CURLE_OK and isRetryableHttpStatus(httpStatusCode)) or
+          res == CURLE_OPERATION_TIMEDOUT or res == CURLE_RECV_ERROR or
+          res == CURLE_SEND_ERROR or res == CURLE_GOT_NOTHING;
+      WriteLog(LL_ERROR,
+               "  Poll failed (attempt " + std::to_string(failures) +
+                   "): curl=" + curl_easy_strerror(res) +
+                   " http=" + std::to_string(httpStatusCode));
+      if (not retryable or failures >= MAX_HTTP_ATTEMPTS) {
+        if (res != CURLE_OK) {
+          throw TrinoConnectError(
+              "08S01",
+              this->connectionConfig->describeCurlError(res),
+              static_cast<int>(res));
+        }
+        if (httpStatusCode == 401 or httpStatusCode == 403) {
+          throw TrinoConnectError(
+              "28000",
+              "Trino rejected the credentials while reading results (HTTP " +
+                  std::to_string(httpStatusCode) + ")");
+        }
+        throw std::runtime_error(
+            "Unexpected Trino status while reading results: HTTP " +
+            std::to_string(httpStatusCode) + " " +
+            this->connectionConfig->responseData.substr(0, 300));
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(500 * failures));
+      continue;
     }
 
     if (mode == JustOnce) {
@@ -426,7 +508,12 @@ void TrinoQuery::terminate() {
       this->reset();
       return;
     } else {
-      throw std::runtime_error("Trino query termination failed");
+      // Not fatal: Trino abandons queries whose client stops polling.
+      WriteLog(LL_WARN,
+               std::string("  Trino query termination failed: ") +
+                   curl_easy_strerror(res));
+      this->reset();
+      return;
     }
   }
 }

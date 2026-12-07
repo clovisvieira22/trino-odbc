@@ -5,15 +5,27 @@
 #include <cstring>
 #include <iomanip>
 #include <sstream>
+#include <type_traits>
 
 #include "dateAndTimeUtils.hpp"
 #include "decimalHelper.hpp"
+#include "textEncoding.hpp"
 #include "writeLog.hpp"
 
 ColumnToBufferStatus::ColumnToBufferStatus(bool isSuccess,
                                            bool isVariableLength) {
   this->isSuccess        = isSuccess;
   this->isVariableLength = isVariableLength;
+}
+
+std::string jsonValueToAnsiText(const json& value) {
+  if (value.is_string()) {
+    return utf8ToAnsi(value.get<std::string>());
+  }
+  if (value.is_null()) {
+    return "";
+  }
+  return utf8ToAnsi(value.dump());
 }
 
 SQLRETURN copyStrToBuffer(const json& rowData,
@@ -23,7 +35,9 @@ SQLRETURN copyStrToBuffer(const json& rowData,
                           SQLLEN* strLen_or_IndPtr,
                           std::string cTypeName) {
   try {
-    std::string value = rowData[columnNumber - 1].get<std::string>();
+    // Strings go out in the application's ANSI code page. Non-string values
+    // (numbers, booleans, arrays, maps, rows) are rendered as JSON text.
+    std::string value = jsonValueToAnsiText(rowData[columnNumber - 1]);
     if (getLogLevel() <= LL_TRACE) {
       WriteLog(LL_TRACE, "  Detected bound " + cTypeName + " : " + value);
     }
@@ -63,7 +77,19 @@ SQLRETURN copyFixedLenToBuffer(const json& rowData,
                                std::string cTypeName) {
   try {
     const json& jsonValue = rowData[columnNumber - 1];
-    T value               = jsonValue.get<T>();
+    T value;
+    if (jsonValue.is_string()) {
+      // Trino sends decimals (and NaN/Infinity doubles) as strings.
+      // Applications such as Tableau may still ask for them as numbers.
+      const std::string text = jsonValue.get<std::string>();
+      if constexpr (std::is_floating_point_v<T>) {
+        value = static_cast<T>(std::stod(text));
+      } else {
+        value = static_cast<T>(std::stoll(text));
+      }
+    } else {
+      value = jsonValue.get<T>();
+    }
     if (getLogLevel() <= LL_TRACE) {
       WriteLog(LL_TRACE,
                "  Detected bound " + cTypeName + " : " + std::to_string(value));

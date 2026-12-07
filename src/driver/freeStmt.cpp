@@ -22,15 +22,14 @@ SQLRETURN SQL_API SQLFreeStmt(SQLHSTMT StatementHandle, SQLUSMALLINT Option) {
       return SQL_SUCCESS;
     }
     case (SQL_UNBIND): {
-      WriteLog(LL_ERROR,
-               "  ERROR: Unimplemented: Closing statement with SQL_UNBIND");
-      return SQL_ERROR;
+      WriteLog(LL_TRACE, "  Releasing column bindings (SQL_UNBIND)");
+      stmt->unbindColumns();
+      return SQL_SUCCESS;
     }
     case (SQL_RESET_PARAMS): {
-      WriteLog(
-          LL_ERROR,
-          "  ERROR: Unimplemented: Closing statement with SQL_RESET_PARAMS");
-      return SQL_ERROR;
+      WriteLog(LL_TRACE, "  Releasing parameter bindings (SQL_RESET_PARAMS)");
+      stmt->impParamDesc->reset();
+      return SQL_SUCCESS;
     }
     default: {
       WriteLog(LL_ERROR, "  ERROR: Unknown option in SQLFreeStmt");

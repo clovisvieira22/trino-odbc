@@ -7,7 +7,11 @@
 
 SQLRETURN SQL_API SQLCloseCursor(SQLHSTMT StatementHandle) {
   WriteLog(LL_TRACE, "Entering SQLCloseCursor");
+  if (!StatementHandle) {
+    return SQL_INVALID_HANDLE;
+  }
   Statement* statement = reinterpret_cast<Statement*>(StatementHandle);
-  WriteLog(LL_ERROR, "  ERROR: SQLCloseCursor is unimplemented");
-  return SQL_ERROR;
+  // Same as SQLFreeStmt(SQL_CLOSE): stop the query, keep the bindings.
+  statement->reset();
+  return SQL_SUCCESS;
 }
